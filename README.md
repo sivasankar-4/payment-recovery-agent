@@ -1,7 +1,5 @@
 # Adaptive Revenue Recovery Agent
 
-**Track:** AI Revenue Recovery — Razorpay Buildathon
-
 An agent that decides if a failed payment is worth trying to recover, picks a safe recovery action, and knows when to stop.
 
 ## Why we're building this
@@ -267,4 +265,3 @@ Stronger idempotency and distributed locking for production workloads.
 More detailed merchant analytics and recovery metrics.
 
 ---
-#### Built for Razorpay Buildathon — Track 03: AI Revenue Recovery
