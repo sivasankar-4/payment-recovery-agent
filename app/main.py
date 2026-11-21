@@ -32,15 +32,20 @@ app.include_router(webhook_router)
 app.include_router(payments_router)
 app.include_router(audit_logs_router)
 
-app.mount(
-    "/assets",
-    StaticFiles(directory=FRONTEND_DIST / "assets"),
-    name="assets",
-)
+if (FRONTEND_DIST / "assets").is_dir():
+    app.mount(
+        "/assets",
+        StaticFiles(directory=FRONTEND_DIST / "assets"),
+        name="assets",
+    )
+
 
 @app.get("/")
 def serve_frontend():
-    return FileResponse(FRONTEND_DIST / "index.html")
+    index = FRONTEND_DIST / "index.html"
+    if not index.exists():
+        return {"detail": "Frontend not built. Run `npm run build` in frontend/."}
+    return FileResponse(index)
 
 create_tables()
 

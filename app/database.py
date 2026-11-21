@@ -1,7 +1,11 @@
+import os
 import sqlite3
 from pathlib import Path
 
-DATABASE = Path(__file__).resolve().parents[1] / "recovery_agent.db"
+DATABASE = Path(
+    os.getenv("RECOVERY_DB_PATH")
+    or Path(__file__).resolve().parents[1] / "recovery_agent.db"
+)
 
 def get_connection():
     return sqlite3.connect(DATABASE)
@@ -37,6 +41,9 @@ def create_tables():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
 """)
+
+    connection.commit()
+    connection.close()
 
 
 def save_payment_event(event):
@@ -186,3 +193,23 @@ def get_audit_logs():
     connection.close()
 
     return rows
+
+
+def count_prior_failures(customer_email, exclude_event_id):
+    """How many earlier failed payments this customer already has.
+
+    Used as retry_count: it is what the policy's retry limit is measured against.
+    """
+    connection = get_connection()
+
+    count = connection.execute("""
+        SELECT COUNT(*)
+        FROM payment_events
+        WHERE customer_email = ?
+        AND status = 'failed'
+        AND event_id != ?
+    """, (customer_email, exclude_event_id)).fetchone()[0]
+
+    connection.close()
+
+    return count

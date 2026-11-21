@@ -1,7 +1,7 @@
-from app.services.policy import evaluate_policy
+from app.database import save_audit_log
 from app.services.action_executor import execute_action
 from app.services.intent_classifier import classify_intent
-from app.database import save_audit_log
+from app.services.policy import evaluate_policy
 
 
 def recover_payment(
@@ -11,11 +11,9 @@ def recover_payment(
     recovery_score: float,
     event_id: str,
     payment_id: str,
-):
-    #classify the intent of the message
+) -> dict:
     intent_result = classify_intent(message)
 
-    #evaluate the policy based on the intent, confidence, recovery score, systemic flag, and retry count
     policy_result = evaluate_policy(
         systemic=systemic,
         retry_count=retry_count,
@@ -35,8 +33,10 @@ def recover_payment(
         action=policy_result.action.value,
         reason=policy_result.reason,
     )
-   
-    #execute the action based on the policy result
-    result = execute_action(policy_result)
 
-    return result
+    return {
+        "intent": intent_result.intent.value,
+        "action": policy_result.action.value,
+        "reason": policy_result.reason,
+        "result": execute_action(policy_result),
+    }

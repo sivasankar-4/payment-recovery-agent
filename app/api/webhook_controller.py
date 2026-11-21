@@ -1,33 +1,29 @@
-from fastapi import APIRouter, Header, HTTPException
+import json
+
+from fastapi import APIRouter, Header, HTTPException, Request
+from pydantic import ValidationError
 
 from app.models.payment_event import PaymentEvent
+from app.services.signature import verify_signature
 from app.services.webhook import handle_payment_event
-from app.database import payment_event_exists
-
 
 router = APIRouter()
 
 
 @router.post("/webhooks/payment")
-def payment_webhook(
-    event: PaymentEvent,
-    x_webhook_signature: str = Header(...)
+async def payment_webhook(
+    request: Request,
+    x_webhook_signature: str | None = Header(default=None),
 ):
-    if x_webhook_signature != "mock-signature":
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid webhook signature"
-        )
+    # The signature covers the exact bytes received, so verify before parsing.
+    raw_body = await request.body()
 
-    if payment_event_exists(event.event_id):
-        return {
-            "status": "already_processed",
-            "event_id": event.event_id
-        }
+    if not verify_signature(raw_body, x_webhook_signature):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
-    customer_message = event.customer_message if hasattr(event, "customer_message") else ""
+    try:
+        event = PaymentEvent.model_validate_json(raw_body)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=json.loads(exc.json()))
 
-    return handle_payment_event(
-        event=event,
-        customer_message=customer_message
-    )
+    return handle_payment_event(event)
