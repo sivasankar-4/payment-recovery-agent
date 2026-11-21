@@ -1,6 +1,6 @@
 from app.database import save_audit_log
 from app.services.action_executor import execute_action
-from app.services.intent_classifier import classify_intent
+from app.services.classifier import classify_intent
 from app.services.policy import evaluate_policy
 
 

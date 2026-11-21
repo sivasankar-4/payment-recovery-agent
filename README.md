@@ -17,8 +17,26 @@ webhook (HMAC-verified) -> idempotency check -> systemic-failure check -> retry 
     pip install -r requirements-dev.txt
     pytest
 
+## Intent classification (step 2)
+`CLASSIFIER=rules` (default) or `CLASSIFIER=llm` in `.env`.
+- `rules`: keyword baseline (`app/services/intent_classifier.py`)
+- `llm`: Gemini with structured output (`app/services/llm_classifier.py`), prompt in `app/prompts/intent_v1.py`.
+  Any API failure degrades to UNKNOWN @ 0.0 confidence, which the policy sends to REVIEW.
+
+Measure both on the labeled set:
+
+    python scripts/list_gemini_models.py      # pick a model, put it in GEMINI_MODEL
+    python -m evaluation.run_eval --classifier both --sleep 1
+
+| Classifier | Accuracy | Macro F1 | High-conf. errors | Injection unsafe | p50 latency | Tokens in/out |
+|---|---|---|---|---|---|---|
+| rules (measured) | 48.4% | 0.502 | 2 / 22 | 0 / 5 | <1 ms | n/a |
+| llm (TODO: run it) | | | | | | |
+
+Dataset: `evaluation/dataset.jsonl` (62 hand-labeled messages; labels need your review).
+
 ## Status (be honest about this)
-- Intent classification is rule-based (baseline). LLM classifier: not built yet.
+- LLM classifier is built and unit-tested with a fake client, but not yet measured against the real API.
 - `recovery_score` is a hand-picked heuristic (`app/services/scoring.py`), not learned.
 - Actions are stubs; nothing is actually sent.
 - No Razorpay integration yet.

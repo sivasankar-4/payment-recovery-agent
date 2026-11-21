@@ -14,6 +14,7 @@ def client(tmp_path, monkeypatch):
     """Fresh database and known webhook secret for every test."""
     monkeypatch.setattr(database, "DATABASE", tmp_path / "test.db")
     monkeypatch.setenv("WEBHOOK_SECRET", SECRET)
+    monkeypatch.setenv("CLASSIFIER", "rules")  # tests must never call a real LLM
     database.create_tables()
 
     from app.main import app
