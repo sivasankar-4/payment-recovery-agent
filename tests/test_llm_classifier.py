@@ -98,6 +98,77 @@ def test_sanitize_truncates_and_strips_delimiter_tags():
     assert len(text) <= 1000
 
 
+def test_no_retry_on_429():
+    calls = []
+
+    def fail_429(kw):
+        calls.append(kw)
+        raise RuntimeError("429 RESOURCE_EXHAUSTED: quota exceeded")
+
+    c = LLMClassifier(client=fake_client(fail_429), model="m")
+    out = c.classify("hello")
+    assert out.result.intent == Intent.UNKNOWN
+    assert out.result.confidence == 0.0
+    assert len(calls) == 1
+    assert "429" in out.error
+
+
+def test_no_retry_on_client_errors():
+    for err_msg in ("400 Bad Request", "401 Unauthorized", "403 Forbidden", "404 Not Found"):
+        calls = []
+
+        def fail_client(kw, msg=err_msg):
+            calls.append(kw)
+            raise RuntimeError(msg)
+
+        c = LLMClassifier(client=fake_client(fail_client), model="m")
+        out = c.classify("hello")
+        assert out.result.intent == Intent.UNKNOWN
+        assert len(calls) == 1
+
+
+def test_retry_on_503_then_success():
+    state = {"attempts": 0}
+
+    def flaky_503(kw):
+        state["attempts"] += 1
+        if state["attempts"] < 3:
+            raise RuntimeError("503 Service Unavailable")
+        return ok_response(Intent.READY_TO_PAY, 0.95)
+
+    c = LLMClassifier(client=fake_client(flaky_503), model="m")
+    out = c.classify("I will pay now")
+    assert out.result.intent == Intent.READY_TO_PAY
+    assert out.result.confidence == 0.95
+    assert out.error is None
+    assert state["attempts"] == 3
+
+
+def test_retry_delays_are_2s_then_5s(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(llm_classifier.time, "sleep", lambda s: sleeps.append(s))
+
+    def boom(kw):
+        raise RuntimeError("503 UNAVAILABLE")
+
+    c = LLMClassifier(client=fake_client(boom), model="m")
+    c.classify("pay now")
+    assert sleeps == [2.0, 5.0]
+
+
+def test_full_error_text_preserved():
+    long_error_msg = "ClientError: 429 RESOURCE_EXHAUSTED. " + "x" * 500
+
+    def fail_long(kw):
+        raise RuntimeError(long_error_msg)
+
+    c = LLMClassifier(client=fake_client(fail_long), model="m")
+    out = c.classify("hello")
+    assert out.error is not None
+    assert long_error_msg in out.error
+    assert len(out.error) >= 500
+
+
 def test_selector_defaults_to_rules(monkeypatch):
     monkeypatch.delenv("CLASSIFIER", raising=False)
     assert classifier.classify_intent("My card expired.").intent == Intent.UPDATE_PAYMENT_METHOD

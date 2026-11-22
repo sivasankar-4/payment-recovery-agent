@@ -22,7 +22,37 @@ from app.schemas.intentresult import IntentResult
 
 DEFAULT_MODEL = "gemini-3.6-flash"  # override with GEMINI_MODEL; list yours with scripts/list_gemini_models.py
 TIMEOUT_MS = 15_000
-MAX_ATTEMPTS = 2
+MAX_ATTEMPTS = 3
+RETRY_DELAYS = (2.0, 5.0)
+
+NON_RETRYABLE_STATUS_CODES = {400, 401, 403, 404, 429}
+RETRYABLE_STATUS_CODES = {503, 504}
+
+
+def is_retryable_error(exc: Exception) -> bool:
+    """Determine whether an error is temporary and safe to retry.
+
+    Non-retryable: HTTP 400, 401, 403, 404, 429 (quota/RESOURCE_EXHAUSTED).
+    Retryable: HTTP 503, 504, timeouts.
+    """
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if isinstance(code, int):
+        if code in NON_RETRYABLE_STATUS_CODES:
+            return False
+        if code in RETRYABLE_STATUS_CODES:
+            return True
+
+    text = f"{type(exc).__name__}: {exc}"
+    if any(sig in text for sig in ("400", "401", "403", "404", "429", "RESOURCE_EXHAUSTED")):
+        return False
+
+    if isinstance(exc, TimeoutError):
+        return True
+    lower = text.lower()
+    if any(sig in lower for sig in ("503", "504", "timeout", "timed out", "unavailable", "gateway_timeout", "deadline_exceeded", "temporary")):
+        return True
+
+    return False
 
 
 class LLMIntentOutput(BaseModel):
@@ -109,9 +139,12 @@ class LLMClassifier:
                     model=self.model,
                 )
             except Exception as exc:  # network, 503, bad JSON, validation: all degrade safely
-                last_error = f"{type(exc).__name__}: {exc}"[:300]
-                if attempt + 1 < MAX_ATTEMPTS:
-                    time.sleep(1.0)
+                last_error = f"{type(exc).__name__}: {exc}"
+                if attempt + 1 < MAX_ATTEMPTS and is_retryable_error(exc):
+                    delay = RETRY_DELAYS[attempt] if attempt < len(RETRY_DELAYS) else RETRY_DELAYS[-1]
+                    time.sleep(delay)
+                else:
+                    break
 
         return _failure(last_error, self.model, (time.perf_counter() - start) * 1000)
 

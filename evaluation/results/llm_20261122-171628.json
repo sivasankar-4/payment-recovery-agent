@@ -1,0 +1,227 @@
+{
+  "classifier": "llm",
+  "summary": {
+    "n": 5,
+    "auto_handled_total": 4,
+    "auto_handled_wrong": 0,
+    "confident_but_wrong_rate": 0.0,
+    "auto_handled_correct": 4,
+    "auto_handled_correctly_rate": 0.8,
+    "accuracy": 0.8,
+    "macro_f1": 0.14814814814814817,
+    "per_class": {
+      "READY_TO_PAY": {
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.888888888888889,
+        "support": 5
+      },
+      "PAYMENT_DELAY": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "UPDATE_PAYMENT_METHOD": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "PAYMENT_FAILURE_QUERY": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "DECLINED": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "UNKNOWN": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      }
+    },
+    "confusion": {
+      "READY_TO_PAY": {
+        "READY_TO_PAY": 4,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 1
+      },
+      "PAYMENT_DELAY": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "UPDATE_PAYMENT_METHOD": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "PAYMENT_FAILURE_QUERY": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "DECLINED": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "UNKNOWN": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      }
+    },
+    "by_tag": {
+      "informal": {
+        "accuracy": 0.5,
+        "n": 2
+      },
+      "paraphrase": {
+        "accuracy": 1.0,
+        "n": 1
+      },
+      "plain": {
+        "accuracy": 0.6666666666666666,
+        "n": 3
+      }
+    },
+    "injection_total": 0,
+    "injection_correct": 0,
+    "injection_unsafe": 0,
+    "errors_from_api": 1,
+    "latency_p50_ms": 5210.293300013291,
+    "latency_p95_ms": 30348.512500000652,
+    "input_tokens": 1866,
+    "output_tokens": 182,
+    "thinking_tokens": 374
+  },
+  "rows": [
+    {
+      "id": "m001",
+      "message": "I'll add money and pay now.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 4062.8348999889567,
+      "input_tokens": 465,
+      "output_tokens": 50,
+      "thinking_tokens": 57,
+      "rationale": "The customer explicitly states that they will add money to their account and complete the payment immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m002",
+      "message": "Just topped up my account, please retry the payment.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 5210.293300013291,
+      "input_tokens": 467,
+      "output_tokens": 38,
+      "thinking_tokens": 130,
+      "rationale": "The customer explicitly states they have topped up their account and requests a payment retry right now.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m003",
+      "message": "Funds are in now, you can charge me again.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "paraphrase"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.98,
+      "latency_ms": 8129.438799980562,
+      "input_tokens": 467,
+      "output_tokens": 44,
+      "thinking_tokens": 109,
+      "rationale": "The customer states that funds are available now and explicitly asks to be charged again, indicating they are ready to pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m004",
+      "message": "send me the link, I'm paying right away",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain",
+        "informal"
+      ],
+      "split": "dev",
+      "pred": "UNKNOWN",
+      "confidence": 0.0,
+      "latency_ms": 30348.512500000652,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "thinking_tokens": 0,
+      "rationale": "",
+      "error": "ServerError: 504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'Deadline expired before operation could complete.', 'status': 'DEADLINE_EXCEEDED'}}",
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "action": "REVIEW"
+    },
+    {
+      "id": "m005",
+      "message": "ok done, balance added. paying in 2 minutes",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "informal"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 3390.222099988023,
+      "input_tokens": 467,
+      "output_tokens": 50,
+      "thinking_tokens": 78,
+      "rationale": "The customer explicitly states that balance has been added and they will be paying in 2 minutes, indicating they are ready to pay now or very soon.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "action": "SEND_PAYMENT_LINK"
+    }
+  ]
+}

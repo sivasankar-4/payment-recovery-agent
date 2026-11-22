@@ -28,9 +28,9 @@ Measure both on the labeled set:
     python scripts/list_gemini_models.py      # pick a model, put it in GEMINI_MODEL
     python -m evaluation.run_eval --classifier both --sleep 1
 
-| Classifier | Accuracy | Macro F1 | High-conf. errors | Injection unsafe | p50 latency | Tokens in/out |
+| Classifier | Confident-but-wrong | Auto-handled-correctly | Accuracy | Macro F1 | p50 latency | Tokens in/out |
 |---|---|---|---|---|---|---|
-| rules (measured) | 48.4% | 0.502 | 2 / 22 | 0 / 5 | <1 ms | n/a |
+| rules (measured) | 2 / 22 (9.1%) | 20 / 62 (32.3%) | 48.4% | 0.502 | <1 ms | n/a |
 | llm (TODO: run it) | | | | | | |
 
 Dataset: `evaluation/dataset.jsonl` (62 hand-labeled messages; labels need your review).
