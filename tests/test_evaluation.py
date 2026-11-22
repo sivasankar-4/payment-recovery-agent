@@ -11,19 +11,28 @@ def test_dataset_is_valid_and_balanced():
     data = load_dataset()
     assert len({d["id"] for d in data}) == len(data)
     assert all(d["label"] in LABELS for d in data)
-    counts = Counter(d["label"] for d in data)
-    assert all(counts[label] >= 10 for label in LABELS)
     assert any("injection" in d["tags"] for d in data)
-    assert all(d.get("split") == "dev" for d in data)
+    assert all(d.get("split") in {"dev", "test"} for d in data)
+    dev_counts = Counter(d["label"] for d in data if d.get("split") == "dev")
+    assert all(dev_counts[label] >= 10 for label in LABELS)
 
 
 def test_load_dataset_splits():
     dev = load_dataset(split="dev")
     assert len(dev) == 62
     test = load_dataset(split="test")
-    assert len(test) == 0
+    assert len(test) == 20
     all_rows = load_dataset(split="all")
-    assert len(all_rows) == 62
+    assert len(all_rows) == 82
+    dev_ids = {d["id"] for d in dev}
+    test_ids = {d["id"] for d in test}
+    assert not (dev_ids & test_ids)
+
+
+def test_no_message_leakage_between_splits():
+    dev_messages = {d["message"] for d in load_dataset(split="dev")}
+    test_messages = {d["message"] for d in load_dataset(split="test")}
+    assert not (dev_messages & test_messages)
 
 
 def row(label, pred, conf=0.9, tags=(), error=None):
