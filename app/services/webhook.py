@@ -1,7 +1,11 @@
-from app.database import count_prior_failures, save_payment_event
+from app.config import CONTACT_WINDOW_DAYS
+from app.database import (
+    count_recent_contacts,
+    count_recent_silent_retries,
+    save_payment_event,
+)
 from app.models.payment_event import PaymentEvent
 from app.services.recovery import recover_payment
-from app.services.scoring import compute_recovery_score
 from app.services.systemic_detector import detect_systemic_failure
 
 
@@ -15,14 +19,17 @@ def handle_payment_event(event: PaymentEvent) -> dict:
         return {"status": "recorded", "event_id": event.event_id}
 
     systemic = detect_systemic_failure()
-    retry_count = count_prior_failures(event.customer.email, event.event_id)
-    recovery_score = compute_recovery_score(event.failure_reason, retry_count)
+    contact_count = count_recent_contacts(event.customer.email, CONTACT_WINDOW_DAYS)
+    silent_retry_count = count_recent_silent_retries(
+        event.customer.email, CONTACT_WINDOW_DAYS
+    )
 
     outcome = recover_payment(
         message=event.customer_message,
         systemic=systemic,
-        retry_count=retry_count,
-        recovery_score=recovery_score,
+        contact_count=contact_count,
+        silent_retry_count=silent_retry_count,
+        failure_reason=event.failure_reason,
         event_id=event.event_id,
         payment_id=event.payment_id,
     )

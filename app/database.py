@@ -195,21 +195,44 @@ def get_audit_logs():
     return rows
 
 
-def count_prior_failures(customer_email, exclude_event_id):
-    """How many earlier failed payments this customer already has.
+CONTACT_ACTIONS = (
+    "SEND_PAYMENT_LINK",
+    "SEND_PAYMENT_REMINDER",
+    "SCHEDULE_PAYMENT_REMINDER",
+    "UPDATE_PAYMENT_METHOD",
+    "SEND_FAILURE_EXPLANATION",
+)
 
-    Used as retry_count: it is what the policy's retry limit is measured against.
-    """
+
+def count_recent_contacts(customer_email: str, days: int) -> int:
     connection = get_connection()
 
-    count = connection.execute("""
-        SELECT COUNT(*)
-        FROM payment_events
-        WHERE customer_email = ?
-        AND status = 'failed'
-        AND event_id != ?
-    """, (customer_email, exclude_event_id)).fetchone()[0]
-
+    query = f"""
+        SELECT COUNT(DISTINCT audit_logs.id)
+        FROM audit_logs
+        JOIN payment_events ON audit_logs.payment_id = payment_events.payment_id
+        WHERE payment_events.customer_email = ?
+        AND audit_logs.action IN ({','.join('?' for _ in CONTACT_ACTIONS)})
+        AND datetime(audit_logs.created_at) >= datetime('now', ?)
+    """
+    params = [customer_email, *CONTACT_ACTIONS, f"-{days} days"]
+    count = connection.execute(query, params).fetchone()[0]
     connection.close()
-
     return count
+
+
+def count_recent_silent_retries(customer_email: str, days: int) -> int:
+    connection = get_connection()
+
+    query = """
+        SELECT COUNT(DISTINCT audit_logs.id)
+        FROM audit_logs
+        JOIN payment_events ON audit_logs.payment_id = payment_events.payment_id
+        WHERE payment_events.customer_email = ?
+        AND audit_logs.action = 'RETRY_PAYMENT'
+        AND datetime(audit_logs.created_at) >= datetime('now', ?)
+    """
+    count = connection.execute(query, (customer_email, f"-{days} days")).fetchone()[0]
+    connection.close()
+    return count
+

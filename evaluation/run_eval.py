@@ -6,6 +6,7 @@
 """
 import argparse
 import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -44,6 +45,7 @@ def predict_rules(message):
 
 
 def make_llm_predictor():
+    from app.prompts.intent_v1 import PROMPT_VERSION
     from app.services.llm_classifier import LLMClassifier
 
     classifier = LLMClassifier()
@@ -63,39 +65,139 @@ def make_llm_predictor():
             "prompt_version": out.prompt_version,
         }
 
+    predict.model = classifier.model
+    predict.prompt_version = PROMPT_VERSION
     return predict
 
 
 def downstream_action(pred, confidence):
     """What the policy would do with this prediction in a neutral, healthy case."""
     return evaluate_policy(
-        systemic=False, retry_count=0, recovery_score=90,
-        confidence=confidence, intent=Intent(pred),
+        systemic=False,
+        contact_count=0,
+        silent_retry_count=0,
+        failure_reason="INSUFFICIENT_FUNDS",
+        has_message=True,
+        confidence=confidence,
+        intent=Intent(pred),
     ).action.value
 
 
-def run(name, predictor, dataset, sleep=0.0):
+def run(
+    name,
+    predictor,
+    dataset,
+    sleep=0.0,
+    no_cache=False,
+    max_calls=None,
+    cache_path=None,
+):
+    """Run one classifier over dataset and return (summary, rows).
+
+    Does NOT write any file — call save_results() separately.
+    """
     rows = []
+    cache_hits = 0
+    new_calls = 0
+
+    cache = None
+    model = None
+    prompt_version = None
+
+    if name == "llm":
+        from app.prompts.intent_v1 import PROMPT_VERSION
+        from evaluation.cache import LLMCache, compute_key
+
+        cache = LLMCache(path=cache_path)
+        model = getattr(predictor, "model", None) or os.getenv("GEMINI_MODEL") or "gemini-3.6-flash"
+        prompt_version = getattr(predictor, "prompt_version", None) or PROMPT_VERSION
+
     for item in dataset:
+        if name == "llm" and not no_cache:
+            key = compute_key(model, prompt_version, item["message"])
+            cached = cache.get(key)
+            if cached is not None:
+                prediction = dict(cached)
+                prediction["from_cache"] = True
+                cache_hits += 1
+                rows.append({
+                    **item,
+                    **prediction,
+                    "action": downstream_action(prediction["pred"], prediction["confidence"]),
+                })
+                continue
+
+        # Not in cache (or cache disabled): requires a new API call.
+        if name == "llm" and max_calls is not None and new_calls >= max_calls:
+            continue
+
+        if name == "llm":
+            new_calls += 1
+
         prediction = predictor(item["message"])
-        rows.append({**item, **prediction, "action": downstream_action(prediction["pred"], prediction["confidence"])})
+        if name == "llm":
+            prediction["from_cache"] = False
+
+        if name == "llm" and not no_cache and prediction.get("error") is None:
+            key = compute_key(model, prompt_version, item["message"])
+            cache.put(key, prediction)
+
+        rows.append({
+            **item,
+            **prediction,
+            "action": downstream_action(prediction["pred"], prediction["confidence"]),
+        })
+
+        if name == "llm":
+            err = str(prediction.get("error") or "")
+            if "429" in err or "RESOURCE_EXHAUSTED" in err:
+                print("\nRate limit reached (429 / RESOURCE_EXHAUSTED). Stopping run immediately.")
+                break
+
         if sleep:
             time.sleep(sleep)
+
     summary = summarize(rows, LABELS)
-    RESULTS.mkdir(exist_ok=True)
+    summary["n_total"] = len(dataset)
+    summary["cache_hits"] = cache_hits
+    summary["new_calls"] = new_calls if name == "llm" else len(rows)
+    summary["not_run"] = len(dataset) - len(rows)
+
+    return summary, rows
+
+
+def save_results(name, summary, rows, results_dir=None):
+    """Write results JSON to disk and return the file path.
+
+    Raises OSError on any write failure — no silent swallowing.
+    """
+    target_dir = Path(results_dir) if results_dir else RESULTS
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    out = RESULTS / f"{name}_{stamp}.json"
-    out.write_text(json.dumps({"classifier": name, "summary": summary, "rows": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
-    return summary, rows, out
+    out = target_dir / f"{name}_{stamp}.json"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        json.dumps({"classifier": name, "summary": summary, "rows": rows}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return out
 
 
-def print_report(name, summary, rows, out):
+def print_report(name, summary, rows, out=None):
     unreliable = summary.get("unreliable", False)
     if unreliable:
         print("RESULTS UNRELIABLE: too many API errors")
 
-    print(f"\n=== {name} ({summary['n']} messages) ===")
-    print(f"answered {summary['n_answered']} of {summary['n']}, API errors {summary['errors_from_api']}")
+    n_total = summary.get("n_total", summary["n"])
+    cache_hits = summary.get("cache_hits", 0)
+    new_calls = summary.get("new_calls", summary["n_answered"] + summary.get("errors_from_api", 0) - cache_hits)
+    not_run = summary.get("not_run", n_total - summary["n"])
+    api_errors = summary["errors_from_api"]
+
+    print(f"\n=== {name} ({n_total} messages) ===")
+    print(
+        f"answered {summary['n_answered']} of {n_total} "
+        f"(cache hits {cache_hits}, new calls {new_calls}, not run {not_run}, API errors {api_errors})"
+    )
     print(f"confident-but-wrong       {summary['auto_handled_wrong']} of {summary['auto_handled_total']} auto-handled ({summary['confident_but_wrong_rate']:.1%})")
     print(f"auto-handled-correctly    {summary['auto_handled_correct']} of {summary['n_answered']} messages ({summary['auto_handled_correctly_rate']:.1%})")
     print(f"accuracy                  {summary['accuracy']:.1%}")
@@ -122,7 +224,8 @@ def print_report(name, summary, rows, out):
         for err, count in error_counts.items():
             print(f"  [{count}x] {err[:200]}")
 
-    print(f"\nsaved: {out}")
+    if out is not None:
+        print(f"\nsaved: {out}")
 
     if unreliable:
         print("RESULTS UNRELIABLE: too many API errors")
@@ -135,6 +238,9 @@ def main():
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev", help="dataset split to evaluate on")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--sleep", type=float, default=0.0, help="seconds between LLM calls (rate limits)")
+    parser.add_argument("--no-cache", action="store_true", help="skip reading and writing the cache")
+    parser.add_argument("--max-calls", type=int, default=None, help="stop making new API calls after N (cache hits do not count)")
+    parser.add_argument("--results-dir", default=None, help="directory to write result JSON files (default: evaluation/results)")
     args = parser.parse_args()
 
     dataset = load_dataset(split=args.split)
@@ -145,10 +251,42 @@ def main():
     if args.limit:
         dataset = dataset[: args.limit]
 
+    exit_code = 0
+
+    def _run_one(name, predictor, **kwargs):
+        nonlocal exit_code
+        summary, rows = run(name, predictor, dataset, **kwargs)
+
+        # Print the FULL report first — the work must not be lost even if
+        # saving to disk subsequently fails.
+        print_report(name, summary, rows)
+
+        # Now try to persist the results.
+        try:
+            out = save_results(name, summary, rows, results_dir=args.results_dir)
+            print(f"\nsaved: {out}")
+        except OSError as exc:
+            target_dir = Path(args.results_dir or RESULTS)
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            intended = target_dir / f"{name}_{stamp}.json"
+            print(
+                f"\nERROR: could not write results file {intended}: {exc}",
+                file=sys.stderr,
+            )
+            exit_code = 1
+
     if args.classifier in ("rules", "both"):
-        print_report("rules", *run("rules", predict_rules, dataset))
+        _run_one("rules", predict_rules)
     if args.classifier in ("llm", "both"):
-        print_report("llm", *run("llm", make_llm_predictor(), dataset, sleep=args.sleep))
+        _run_one(
+            "llm",
+            make_llm_predictor(),
+            sleep=args.sleep,
+            no_cache=args.no_cache,
+            max_calls=args.max_calls,
+        )
+
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":

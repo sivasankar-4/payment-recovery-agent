@@ -11,6 +11,7 @@ RESULTS = {
     Action.NO_ACTION: "No action required.",
     Action.REVIEW: "Payment requires review.",
     Action.PAUSE_AND_ESCALATE: "Payment recovery paused and escalated.",
+    Action.RETRY_PAYMENT: "Payment retry scheduled (stub).",
 }
 
 

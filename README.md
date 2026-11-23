@@ -4,8 +4,27 @@ Receives payment webhooks, classifies what the customer wants, and decides a rec
 The classifier only *proposes* an intent. A deterministic policy layer (`app/services/policy.py`) *decides* the action.
 
 ## Pipeline
-webhook (HMAC-verified) -> idempotency check -> systemic-failure check -> retry count from history
--> recovery score -> intent classifier -> policy gate -> action executor -> audit log
+webhook (HMAC-verified) -> idempotency check -> systemic-failure check -> contact & silent retry history
+-> intent classifier -> policy gate -> action executor -> audit log
+
+## Policy and Configuration
+A deterministic policy layer (`app/services/policy.py`) decides recovery actions with strict precedence:
+1. Systemic failure detected -> `PAUSE_AND_ESCALATE`
+2. No message + `TEMPORARY_FAILURE` + silent retries < `MAX_SILENT_RETRIES` -> `RETRY_PAYMENT`
+3. Contact count >= `MAX_CONTACTS` in rolling window -> `NO_ACTION` ("Contact limit reached.")
+4. Intent confidence < `MIN_CONFIDENCE` -> `REVIEW`
+5. Customer `DECLINED` -> `NO_ACTION`
+6. Deterministic action matrix:
+   - `CARD_EXPIRED`: `UPDATE_PAYMENT_METHOD` (for `READY_TO_PAY`, `PAYMENT_DELAY`, `UPDATE_PAYMENT_METHOD`), `SEND_FAILURE_EXPLANATION` (for `PAYMENT_FAILURE_QUERY`), or `REVIEW` (for `UNKNOWN`).
+   - `INSUFFICIENT_FUNDS` / `TEMPORARY_FAILURE`: `SEND_PAYMENT_LINK` (`READY_TO_PAY`), `SCHEDULE_PAYMENT_REMINDER` (`PAYMENT_DELAY`), `UPDATE_PAYMENT_METHOD` (`UPDATE_PAYMENT_METHOD`), `SEND_FAILURE_EXPLANATION` (`PAYMENT_FAILURE_QUERY`), or `REVIEW` (`UNKNOWN`).
+   - Unrecognized failure reasons route to `REVIEW`.
+
+Configuration options (read from environment / `.env` in `app/config.py`):
+- `CONTACT_WINDOW_DAYS`: rolling window for customer contact & silent retry counting (default: `30`)
+- `MAX_CONTACTS`: maximum contacts per customer in window before stopping outreach (default: `2`)
+- `MAX_SILENT_RETRIES`: maximum automated silent retries for temporary failures without message (default: `2`)
+- `MIN_CONFIDENCE`: confidence threshold below which classifications are sent to human review (default: `0.80`)
+
 
 ## Run
     pip install -r requirements.txt
@@ -37,6 +56,5 @@ Dataset: `evaluation/dataset.jsonl` (62 hand-labeled messages; labels need your 
 
 ## Status (be honest about this)
 - LLM classifier is built and unit-tested with a fake client, but not yet measured against the real API.
-- `recovery_score` is a hand-picked heuristic (`app/services/scoring.py`), not learned.
 - Actions are stubs; nothing is actually sent.
 - No Razorpay integration yet.

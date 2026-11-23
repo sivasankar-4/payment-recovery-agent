@@ -2,16 +2,6 @@ import pytest
 
 from app.schemas.intent import Intent
 from app.services.intent_classifier import classify_intent
-from app.services.scoring import compute_recovery_score
-
-
-def test_score_drops_with_prior_failures():
-    assert compute_recovery_score("INSUFFICIENT_FUNDS", 0) > compute_recovery_score("INSUFFICIENT_FUNDS", 1)
-
-
-def test_score_is_clamped():
-    assert compute_recovery_score("TEMPORARY_FAILURE", 100) == 0
-    assert compute_recovery_score("UNKNOWN_REASON", 0) == 50
 
 
 @pytest.mark.parametrize("message,expected", [

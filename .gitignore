@@ -13,3 +13,6 @@ frontend/dist/
 # IDE
 .vscode/
 .idea/
+
+# Evaluation cache
+evaluation/results/llm_cache.jsonl

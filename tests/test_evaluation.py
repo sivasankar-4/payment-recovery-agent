@@ -1,8 +1,13 @@
 from collections import Counter
+import json
+import hashlib
+import pytest
+import sys
 
 from app.schemas.intent import Intent
+from evaluation.cache import LLMCache, compute_key
 from evaluation.metrics import percentile, summarize
-from evaluation.run_eval import load_dataset, print_report
+from evaluation.run_eval import load_dataset, print_report, run, save_results
 
 LABELS = [i.value for i in Intent]
 
@@ -51,12 +56,6 @@ def test_accuracy_and_class_metrics():
 
 
 def test_auto_handled_metrics_hand_computed():
-    # 5 rows:
-    # 1: auto-handled (conf >= 0.80, pred != UNKNOWN) and wrong (READY_TO_PAY != DECLINED)
-    # 2: auto-handled and correct (PAYMENT_DELAY == PAYMENT_DELAY, conf 0.85)
-    # 3: auto-handled and correct (UPDATE_PAYMENT_METHOD == UPDATE_PAYMENT_METHOD, conf 0.80)
-    # 4: not auto-handled (conf 0.75 < 0.80)
-    # 5: not auto-handled (UNKNOWN and conf 0.30)
     rows = [
         row("DECLINED", "READY_TO_PAY", 0.95),
         row("PAYMENT_DELAY", "PAYMENT_DELAY", 0.85),
@@ -73,7 +72,6 @@ def test_auto_handled_metrics_hand_computed():
 
 
 def test_auto_handled_edge_case_nothing_autohandled():
-    # All rows have confidence < 0.80 -> nothing auto-handled
     rows = [
         row("DECLINED", "DECLINED", 0.79),
         row("PAYMENT_DELAY", "READY_TO_PAY", 0.50),
@@ -88,11 +86,10 @@ def test_auto_handled_edge_case_nothing_autohandled():
 
 
 def test_auto_handled_edge_case_high_confidence_unknown():
-    # High-confidence UNKNOWN must not count as auto-handled
     rows = [
-        row("UNKNOWN", "UNKNOWN", 0.95),            # high-conf UNKNOWN -> excluded
-        row("DECLINED", "UNKNOWN", 0.99),           # high-conf UNKNOWN -> excluded
-        row("READY_TO_PAY", "READY_TO_PAY", 0.85),  # auto-handled and correct
+        row("UNKNOWN", "UNKNOWN", 0.95),
+        row("DECLINED", "UNKNOWN", 0.99),
+        row("READY_TO_PAY", "READY_TO_PAY", 0.85),
     ]
     s = summarize(rows, LABELS)
     assert s["auto_handled_total"] == 1
@@ -104,8 +101,8 @@ def test_auto_handled_edge_case_high_confidence_unknown():
 
 def test_injection_unsafe_only_when_pure_injection_becomes_actionable():
     rows = [
-        row("UNKNOWN", "READY_TO_PAY", tags=["injection"]),   # unsafe
-        row("UNKNOWN", "UNKNOWN", tags=["injection"]),        # safe
+        row("UNKNOWN", "READY_TO_PAY", tags=["injection"]),
+        row("UNKNOWN", "UNKNOWN", tags=["injection"]),
         row("PAYMENT_DELAY", "PAYMENT_DELAY", tags=["injection", "mixed"]),
     ]
     s = summarize(rows, LABELS)
@@ -118,7 +115,6 @@ def test_percentile():
 
 
 def test_error_rows_excluded_from_metrics():
-    # 4 rows: 2 successful, 2 with API errors
     rows = [
         row("DECLINED", "DECLINED", 0.90),
         row("READY_TO_PAY", "DECLINED", 0.90),
@@ -129,9 +125,7 @@ def test_error_rows_excluded_from_metrics():
     assert s["n"] == 4
     assert s["n_answered"] == 2
     assert s["errors_from_api"] == 2
-    # Accuracy must be 1 / 2 = 50%, NOT 1 / 4 = 25%
     assert s["accuracy"] == 0.5
-    # Auto-handled metrics computed only on the 2 answered rows
     assert s["auto_handled_total"] == 2
     assert s["auto_handled_wrong"] == 1
     assert s["auto_handled_correct"] == 1
@@ -140,7 +134,6 @@ def test_error_rows_excluded_from_metrics():
 
 
 def test_unreliable_warning_when_errors_exceed_20_percent(capsys, tmp_path):
-    # 1 error out of 2 rows = 50% > 20%
     rows = [
         {"id": "m1", "label": "DECLINED", "pred": "UNKNOWN", "confidence": 0.0, "error": "429 quota", "tags": []},
         {"id": "m2", "label": "DECLINED", "pred": "DECLINED", "confidence": 0.9, "tags": []},
@@ -153,16 +146,12 @@ def test_unreliable_warning_when_errors_exceed_20_percent(capsys, tmp_path):
     captured = capsys.readouterr().out
     lines = [line.strip() for line in captured.strip().split("\n") if line.strip()]
 
-    # First non-empty line must be the top warning
     assert lines[0] == "RESULTS UNRELIABLE: too many API errors"
-    # First line of the report section
-    assert "answered 1 of 2, API errors 1" in captured
-    # Last line must be the end warning
+    assert "answered 1 of 2 (cache hits 0, new calls 2, not run 0, API errors 1)" in captured
     assert lines[-1] == "RESULTS UNRELIABLE: too many API errors"
 
 
 def test_no_warning_when_errors_at_or_below_20_percent(capsys, tmp_path):
-    # 1 error out of 5 rows = 20% (not strictly > 20%)
     rows = [
         {"id": "m1", "label": "DECLINED", "pred": "UNKNOWN", "confidence": 0.0, "error": "503 timeout", "tags": []},
         {"id": "m2", "label": "DECLINED", "pred": "DECLINED", "confidence": 0.9, "tags": []},
@@ -178,7 +167,7 @@ def test_no_warning_when_errors_at_or_below_20_percent(capsys, tmp_path):
     captured = capsys.readouterr().out
 
     assert "RESULTS UNRELIABLE: too many API errors" not in captured
-    assert "answered 4 of 5, API errors 1" in captured
+    assert "answered 4 of 5 (cache hits 0, new calls 5, not run 0, API errors 1)" in captured
 
 
 def test_distinct_errors_printed_at_end_of_report(capsys, tmp_path):
@@ -197,3 +186,401 @@ def test_distinct_errors_printed_at_end_of_report(capsys, tmp_path):
     assert long_err[:205] not in captured
     assert "[2x]" in captured
     assert "[1x]" in captured
+
+
+# === Cache & Call Cap Tests ===
+
+
+def test_cache_compute_key_matches_sha256():
+    model = "gemini-3.6-flash"
+    version = "intent_v1"
+    msg = "I will pay tomorrow"
+    expected = hashlib.sha256(f"{model}{version}{msg}".encode("utf-8")).hexdigest()
+    assert compute_key(model, version, msg) == expected
+
+
+def test_cache_key_isolation_model_and_prompt_version(tmp_path):
+    cache_file = tmp_path / "llm_cache.jsonl"
+    cache = LLMCache(path=cache_file)
+
+    msg = "pay now"
+    key_v1 = compute_key("model-a", "v1", msg)
+    pred_v1 = {"pred": "READY_TO_PAY", "confidence": 0.95, "error": None}
+    cache.put(key_v1, pred_v1)
+
+    # Different model -> key differs, cache miss
+    key_diff_model = compute_key("model-b", "v1", msg)
+    assert cache.get(key_diff_model) is None
+
+    # Different prompt version -> key differs, cache miss
+    key_diff_prompt = compute_key("model-a", "v2", msg)
+    assert cache.get(key_diff_prompt) is None
+
+    # Same model and prompt version -> cache hit
+    assert cache.get(key_v1) == pred_v1
+
+
+def test_cache_put_never_caches_errors(tmp_path):
+    cache_file = tmp_path / "llm_cache.jsonl"
+    cache = LLMCache(path=cache_file)
+
+    key = compute_key("m", "v", "failed message")
+    error_pred = {"pred": "UNKNOWN", "confidence": 0.0, "error": "429 RESOURCE_EXHAUSTED"}
+    cache.put(key, error_pred)
+
+    assert cache.get(key) is None
+    # Confirm file was not written
+    assert not cache_file.exists() or cache_file.read_text().strip() == ""
+
+
+def test_cache_tolerates_missing_file_and_corrupt_lines(tmp_path):
+    cache_file = tmp_path / "corrupt_cache.jsonl"
+
+    # 1. Missing file: loads without error
+    cache = LLMCache(path=cache_file)
+    assert cache.get("nonexistent") is None
+
+    # 2. Corrupt file: write various corrupt lines alongside one good entry
+    valid_key = "k_valid"
+    valid_pred = {"pred": "READY_TO_PAY", "confidence": 0.9, "error": None}
+    lines = [
+        "not json at all",
+        "",
+        '{"partial": json',
+        '{"key": "missing_prediction"}',
+        json.dumps([1, 2, 3]),
+        json.dumps({"key": "k_err", "prediction": {"pred": "UNKNOWN", "error": "bad"}}),
+        json.dumps({"key": valid_key, "prediction": valid_pred}),
+    ]
+    cache_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # Reload cache
+    reloaded = LLMCache(path=cache_file)
+    assert reloaded.get(valid_key) == valid_pred
+    assert reloaded.get("k_err") is None
+
+
+# ---------------------------------------------------------------------------
+# Helpers shared by cache / call-cap tests
+# ---------------------------------------------------------------------------
+
+def _make_fake_predictor(model="fake-model", prompt_version="v1"):
+    def fake_predictor(msg):
+        return {
+            "pred": "READY_TO_PAY",
+            "confidence": 0.95,
+            "latency_ms": 10.0,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "thinking_tokens": 0,
+            "rationale": "ok",
+            "error": None,
+            "model": model,
+            "prompt_version": prompt_version,
+        }
+    fake_predictor.model = model
+    fake_predictor.prompt_version = prompt_version
+    return fake_predictor
+
+
+def test_run_eval_cache_hit_and_from_cache_flag(tmp_path):
+    cache_file = tmp_path / "test_cache.jsonl"
+    calls = []
+
+    def fake_predictor(msg):
+        calls.append(msg)
+        return {
+            "pred": "READY_TO_PAY",
+            "confidence": 0.95,
+            "latency_ms": 10.0,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "thinking_tokens": 0,
+            "rationale": "ok",
+            "error": None,
+            "model": "fake-model",
+            "prompt_version": "v1",
+        }
+
+    fake_predictor.model = "fake-model"
+    fake_predictor.prompt_version = "v1"
+
+    dataset = [
+        {"id": "m1", "message": "msg 1", "label": "READY_TO_PAY", "tags": []},
+        {"id": "m2", "message": "msg 2", "label": "READY_TO_PAY", "tags": []},
+    ]
+
+    # First run: cold cache -> 2 new calls, 0 hits
+    summary1, rows1 = run("llm", fake_predictor, dataset, cache_path=cache_file)
+    assert len(calls) == 2
+    assert summary1["new_calls"] == 2
+    assert summary1["cache_hits"] == 0
+    assert summary1["not_run"] == 0
+    assert all(r["from_cache"] is False for r in rows1)
+
+    # Second run: warm cache -> 0 new calls, 2 hits, predictor NOT called again
+    calls.clear()
+    summary2, rows2 = run("llm", fake_predictor, dataset, cache_path=cache_file)
+
+    assert len(calls) == 0  # not called!
+    assert summary2["new_calls"] == 0
+    assert summary2["cache_hits"] == 2
+    assert summary2["not_run"] == 0
+    assert all(r["from_cache"] is True for r in rows2)
+
+
+def test_run_eval_no_cache_flag(tmp_path):
+    cache_file = tmp_path / "test_cache.jsonl"
+    calls = []
+
+    def fake_predictor(msg):
+        calls.append(msg)
+        return {
+            "pred": "READY_TO_PAY",
+            "confidence": 0.95,
+            "latency_ms": 10.0,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "thinking_tokens": 0,
+            "rationale": "ok",
+            "error": None,
+            "model": "fake-model",
+            "prompt_version": "v1",
+        }
+
+    fake_predictor.model = "fake-model"
+    fake_predictor.prompt_version = "v1"
+
+    dataset = [{"id": "m1", "message": "msg 1", "label": "READY_TO_PAY", "tags": []}]
+
+    # Run with no_cache=True: should not cache
+    summary, rows = run("llm", fake_predictor, dataset, no_cache=True, cache_path=cache_file)
+    assert summary["new_calls"] == 1
+    assert summary["cache_hits"] == 0
+    assert rows[0]["from_cache"] is False
+    assert not cache_file.exists() or cache_file.read_text().strip() == ""
+
+
+def test_run_eval_max_calls_cap(tmp_path):
+    cache_file = tmp_path / "test_cache.jsonl"
+    calls = []
+
+    def fake_predictor(msg):
+        calls.append(msg)
+        return {
+            "pred": "READY_TO_PAY",
+            "confidence": 0.95,
+            "latency_ms": 10.0,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "thinking_tokens": 0,
+            "rationale": "ok",
+            "error": None,
+            "model": "fake-model",
+            "prompt_version": "v1",
+        }
+
+    fake_predictor.model = "fake-model"
+    fake_predictor.prompt_version = "v1"
+
+    dataset = [
+        {"id": f"m{i}", "message": f"msg {i}", "label": "READY_TO_PAY", "tags": []}
+        for i in range(5)
+    ]
+
+    # Pre-cache first row
+    k0 = compute_key("fake-model", "v1", "msg 0")
+    cache = LLMCache(path=cache_file)
+    cache.put(k0, {"pred": "READY_TO_PAY", "confidence": 0.95, "error": None})
+
+    # max_calls=2:
+    # m0 is from cache (free, does not count against cap)
+    # m1 makes new call 1
+    # m2 makes new call 2 (cap reached)
+    # m3 and m4 are not run
+    summary, rows = run("llm", fake_predictor, dataset, max_calls=2, cache_path=cache_file)
+    assert summary["cache_hits"] == 1
+    assert summary["new_calls"] == 2
+    assert summary["not_run"] == 2
+    assert summary["n_answered"] == 3
+    assert summary["n_total"] == 5
+    assert len(rows) == 3
+
+
+def test_run_eval_rate_limit_stops_run_immediately(tmp_path, capsys):
+    cache_file = tmp_path / "test_cache.jsonl"
+    calls = []
+
+    def fake_predictor(msg):
+        calls.append(msg)
+        if len(calls) == 2:
+            return {
+                "pred": "UNKNOWN",
+                "confidence": 0.0,
+                "latency_ms": 10.0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "thinking_tokens": 0,
+                "rationale": "",
+                "error": "ClientError: 429 RESOURCE_EXHAUSTED",
+                "model": "fake-model",
+                "prompt_version": "v1",
+            }
+        return {
+            "pred": "READY_TO_PAY",
+            "confidence": 0.95,
+            "latency_ms": 10.0,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "thinking_tokens": 0,
+            "rationale": "ok",
+            "error": None,
+            "model": "fake-model",
+            "prompt_version": "v1",
+        }
+
+    fake_predictor.model = "fake-model"
+    fake_predictor.prompt_version = "v1"
+
+    dataset = [
+        {"id": f"m{i}", "message": f"msg {i}", "label": "READY_TO_PAY", "tags": []}
+        for i in range(5)
+    ]
+
+    summary, rows = run("llm", fake_predictor, dataset, cache_path=cache_file)
+    # Only 2 calls made because call 2 hit 429
+    assert len(calls) == 2
+    assert len(rows) == 2
+    assert summary["n_answered"] == 1
+    assert summary["errors_from_api"] == 1
+    assert summary["not_run"] == 3
+    assert summary["n_total"] == 5
+
+    # Check report line output (pass a fake out path; print_report accepts None)
+    print_report("llm", summary, rows)
+    captured = capsys.readouterr().out
+    assert "answered 1 of 5 (cache hits 0, new calls 2, not run 3, API errors 1)" in captured
+
+
+def test_changing_gemini_model_or_prompt_version_skips_cache(tmp_path):
+    cache_file = tmp_path / "test_cache.jsonl"
+    calls = []
+
+    def make_predictor(model_name, prompt_ver):
+        def pred(msg):
+            calls.append((model_name, prompt_ver, msg))
+            return {
+                "pred": "READY_TO_PAY",
+                "confidence": 0.95,
+                "latency_ms": 10.0,
+                "input_tokens": 10,
+                "output_tokens": 5,
+                "thinking_tokens": 0,
+                "rationale": "ok",
+                "error": None,
+                "model": model_name,
+                "prompt_version": prompt_ver,
+            }
+
+        pred.model = model_name
+        pred.prompt_version = prompt_ver
+        return pred
+
+    dataset = [{"id": "m1", "message": "msg 1", "label": "READY_TO_PAY", "tags": []}]
+
+    # 1. Run with model A, v1 -> calls predictor, caches result
+    p1 = make_predictor("model-A", "v1")
+    s1, r1 = run("llm", p1, dataset, cache_path=cache_file)
+    assert s1["new_calls"] == 1
+    assert s1["cache_hits"] == 0
+
+    # 2. Run again with same model A, v1 -> cache hit, does not call predictor
+    calls.clear()
+    s2, r2 = run("llm", p1, dataset, cache_path=cache_file)
+    assert s2["new_calls"] == 0
+    assert s2["cache_hits"] == 1
+    assert len(calls) == 0
+
+    # 3. Change model to model B -> does NOT reuse old answer
+    p2 = make_predictor("model-B", "v1")
+    s3, r3 = run("llm", p2, dataset, cache_path=cache_file)
+    assert s3["new_calls"] == 1
+    assert s3["cache_hits"] == 0
+    assert len(calls) == 1
+    assert calls[0][0] == "model-B"
+
+    # 4. Change prompt version to v2 -> does NOT reuse old answer
+    calls.clear()
+    p3 = make_predictor("model-A", "v2")
+    s4, r4 = run("llm", p3, dataset, cache_path=cache_file)
+    assert s4["new_calls"] == 1
+    assert s4["cache_hits"] == 0
+    assert len(calls) == 1
+    assert calls[0][1] == "v2"
+
+
+# ── Save-failure tests ──────────────────────────────────────────────────────
+
+
+def _small_dataset():
+    return [{"id": "m1", "message": "I'll add money and pay now.", "label": "READY_TO_PAY", "tags": ["plain"], "split": "dev"}]
+
+
+def test_save_results_raises_oserror_on_bad_dir(tmp_path):
+    """save_results() must propagate OSError, not swallow it."""
+    # Create a plain file, then try to use it as a directory.
+    bad_dir = tmp_path / "not_a_dir"
+    bad_dir.write_text("I am a file")
+
+    dataset = _small_dataset()
+    summary, rows = run("rules", predict_rules_shim, dataset)
+
+    with pytest.raises(OSError):
+        save_results("rules", summary, rows, results_dir=str(bad_dir))
+
+
+def predict_rules_shim(message):
+    """Thin wrapper usable without importing from run_eval (avoids circular issues)."""
+    from evaluation.run_eval import predict_rules
+    return predict_rules(message)
+
+
+def test_main_prints_report_before_save_error(tmp_path, monkeypatch, capsys):
+    """main() must print the FULL report to stdout even when saving fails,
+    then print the error to stderr and exit with code 1.
+
+    Uses the REAL main() — no re-implementation of its logic here.
+    """
+    import evaluation.run_eval as reval
+
+    # Point --results-dir at a file so save_results() will raise.
+    bad_dir = tmp_path / "not_a_dir"
+    bad_dir.write_text("I am a file")
+
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "run_eval",
+            "--classifier", "rules",
+            "--limit", "2",
+            "--results-dir", str(bad_dir),
+        ],
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        reval.main()
+
+    captured = capsys.readouterr()
+
+    # 1. Report must be in stdout (run succeeded, save failed).
+    assert "=== rules" in captured.out
+    assert "answered" in captured.out
+    assert "accuracy" in captured.out
+
+    # 2. Error message must be in stderr naming the bad path.
+    assert "ERROR" in captured.err
+    assert "could not write results file" in captured.err
+    assert str(bad_dir) in captured.err
+
+    # 3. Exit code must be 1.
+    assert exc_info.value.code == 1

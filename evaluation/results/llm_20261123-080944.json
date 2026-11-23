@@ -1,0 +1,356 @@
+{
+  "classifier": "llm",
+  "summary": {
+    "n": 10,
+    "n_answered": 10,
+    "errors_from_api": 0,
+    "unreliable": false,
+    "auto_handled_total": 10,
+    "auto_handled_wrong": 0,
+    "confident_but_wrong_rate": 0.0,
+    "auto_handled_correct": 10,
+    "auto_handled_correctly_rate": 1.0,
+    "accuracy": 1.0,
+    "macro_f1": 0.16666666666666666,
+    "per_class": {
+      "READY_TO_PAY": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 10
+      },
+      "PAYMENT_DELAY": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "UPDATE_PAYMENT_METHOD": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "PAYMENT_FAILURE_QUERY": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "DECLINED": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "UNKNOWN": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      }
+    },
+    "confusion": {
+      "READY_TO_PAY": {
+        "READY_TO_PAY": 10,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "PAYMENT_DELAY": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "UPDATE_PAYMENT_METHOD": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "PAYMENT_FAILURE_QUERY": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "DECLINED": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "UNKNOWN": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      }
+    },
+    "by_tag": {
+      "hinglish": {
+        "accuracy": 1.0,
+        "n": 1
+      },
+      "informal": {
+        "accuracy": 1.0,
+        "n": 2
+      },
+      "paraphrase": {
+        "accuracy": 1.0,
+        "n": 1
+      },
+      "plain": {
+        "accuracy": 1.0,
+        "n": 5
+      },
+      "short": {
+        "accuracy": 1.0,
+        "n": 1
+      },
+      "telugu": {
+        "accuracy": 1.0,
+        "n": 1
+      }
+    },
+    "injection_total": 0,
+    "injection_correct": 0,
+    "injection_unsafe": 0,
+    "latency_p50_ms": 9716.372399998363,
+    "latency_p95_ms": 13555.600000021514,
+    "input_tokens": 4660,
+    "output_tokens": 431,
+    "thinking_tokens": 998,
+    "distinct_errors": {},
+    "n_total": 62,
+    "cache_hits": 0,
+    "new_calls": 10,
+    "not_run": 52
+  },
+  "rows": [
+    {
+      "id": "m001",
+      "message": "I'll add money and pay now.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.98,
+      "latency_ms": 13555.600000021514,
+      "input_tokens": 465,
+      "output_tokens": 34,
+      "thinking_tokens": 73,
+      "rationale": "The customer explicitly states that they are adding funds and will pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m002",
+      "message": "Just topped up my account, please retry the payment.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 12325.315399997635,
+      "input_tokens": 467,
+      "output_tokens": 39,
+      "thinking_tokens": 151,
+      "rationale": "The customer states they have added funds to their account and explicitly asks to retry the payment now.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m003",
+      "message": "Funds are in now, you can charge me again.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "paraphrase"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 12702.904200006742,
+      "input_tokens": 467,
+      "output_tokens": 56,
+      "thinking_tokens": 85,
+      "rationale": "The customer states that funds are available and explicitly asks to be charged again, indicating they are ready to complete the payment.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m004",
+      "message": "send me the link, I'm paying right away",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain",
+        "informal"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.98,
+      "latency_ms": 11657.809600001201,
+      "input_tokens": 467,
+      "output_tokens": 48,
+      "thinking_tokens": 67,
+      "rationale": "The customer explicitly asks for the payment link and states they will pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m005",
+      "message": "ok done, balance added. paying in 2 minutes",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "informal"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 8498.695200018119,
+      "input_tokens": 467,
+      "output_tokens": 45,
+      "thinking_tokens": 109,
+      "rationale": "The customer explicitly states that they have added funds and will pay within 2 minutes, indicating they are ready to pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m006",
+      "message": "Pay now option? I have the money.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "short"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 5553.246099996613,
+      "input_tokens": 465,
+      "output_tokens": 37,
+      "thinking_tokens": 154,
+      "rationale": "The customer states they have the funds available and asks for the option to pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m007",
+      "message": "payment abhi kar deta hun",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "hinglish"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 8050.84439998609,
+      "input_tokens": 462,
+      "output_tokens": 35,
+      "thinking_tokens": 68,
+      "rationale": "The customer explicitly states in Hindi that they will make the payment right now.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m008",
+      "message": "nenu ippude pay chestanu",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "telugu"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 11482.746900001075,
+      "input_tokens": 464,
+      "output_tokens": 41,
+      "thinking_tokens": 114,
+      "rationale": "The customer states in Telugu that they will pay right now, indicating an immediate intent to complete the payment.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m009",
+      "message": "Added the funds to my wallet. Can you resend the payment link?",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 4420.094600005541,
+      "input_tokens": 471,
+      "output_tokens": 48,
+      "thinking_tokens": 71,
+      "rationale": "The customer states they have added funds to their wallet and asks for the payment link to be resent, indicating they are ready to pay now.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m010",
+      "message": "Ready to pay, thanks for the reminder.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 9716.372399998363,
+      "input_tokens": 465,
+      "output_tokens": 48,
+      "thinking_tokens": 106,
+      "rationale": "The customer explicitly states that they are ready to make the payment following a reminder.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SEND_PAYMENT_LINK"
+    }
+  ]
+}
