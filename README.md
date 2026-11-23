@@ -42,6 +42,17 @@ Configuration options (read from environment / `.env` in `app/config.py`):
 - `llm`: Gemini with structured output (`app/services/llm_classifier.py`), prompt in `app/prompts/intent_v1.py`.
   Any API failure degrades to UNKNOWN @ 0.0 confidence, which the policy sends to REVIEW.
 
+**Embeddings baseline (experiment):** `--classifier embeddings` uses
+`sentence-transformers` with a multilingual MiniLM model
+(`paraphrase-multilingual-MiniLM-L12-v2`, overridable with the
+`EMBEDDING_MODEL` env var) to do k-nearest-neighbour classification (cosine
+similarity, similarity-weighted vote, configurable via `--k` and
+`--min-similarity`).  When evaluating the dev split, leave-one-out is applied
+so a message never matches itself.  When evaluating the test split, all dev
+messages are used as examples.  `--classifier all` runs rules, embeddings, and
+llm in sequence.  This is an experimental baseline kept outside `app/` and not
+used in the production webhook.
+
 Measure both on the labeled set:
 
     python scripts/list_gemini_models.py      # pick a model, put it in GEMINI_MODEL

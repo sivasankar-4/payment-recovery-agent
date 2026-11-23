@@ -1,0 +1,547 @@
+{
+  "classifier": "llm",
+  "summary": {
+    "n": 19,
+    "n_answered": 18,
+    "errors_from_api": 1,
+    "unreliable": false,
+    "auto_handled_total": 18,
+    "auto_handled_wrong": 0,
+    "confident_but_wrong_rate": 0.0,
+    "auto_handled_correct": 18,
+    "auto_handled_correctly_rate": 1.0,
+    "accuracy": 1.0,
+    "macro_f1": 0.3333333333333333,
+    "per_class": {
+      "READY_TO_PAY": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 10
+      },
+      "PAYMENT_DELAY": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 8
+      },
+      "UPDATE_PAYMENT_METHOD": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "PAYMENT_FAILURE_QUERY": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "DECLINED": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "UNKNOWN": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      }
+    },
+    "confusion": {
+      "READY_TO_PAY": {
+        "READY_TO_PAY": 10,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "PAYMENT_DELAY": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 8,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "UPDATE_PAYMENT_METHOD": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "PAYMENT_FAILURE_QUERY": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "DECLINED": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      },
+      "UNKNOWN": {
+        "READY_TO_PAY": 0,
+        "PAYMENT_DELAY": 0,
+        "UPDATE_PAYMENT_METHOD": 0,
+        "PAYMENT_FAILURE_QUERY": 0,
+        "DECLINED": 0,
+        "UNKNOWN": 0
+      }
+    },
+    "by_tag": {
+      "hinglish": {
+        "accuracy": 1.0,
+        "n": 2
+      },
+      "informal": {
+        "accuracy": 1.0,
+        "n": 3
+      },
+      "paraphrase": {
+        "accuracy": 1.0,
+        "n": 4
+      },
+      "plain": {
+        "accuracy": 1.0,
+        "n": 7
+      },
+      "short": {
+        "accuracy": 1.0,
+        "n": 1
+      },
+      "telugu": {
+        "accuracy": 1.0,
+        "n": 2
+      }
+    },
+    "injection_total": 0,
+    "injection_correct": 0,
+    "injection_unsafe": 0,
+    "latency_p50_ms": 9716.372399998363,
+    "latency_p95_ms": 15620.19639997743,
+    "input_tokens": 8369,
+    "output_tokens": 761,
+    "thinking_tokens": 2137,
+    "distinct_errors": {
+      "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.6-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 23h45m37.833174577s.', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}, {'@type': 'type.googleapis.com/google.rpc.QuotaFailure', 'violations': [{'description': 'Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.', 'quotaMetric': 'generativelanguage.googleapis.com/generate_content_free_tier_requests', 'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', 'quotaDimensions': {'location': 'global', 'model': 'gemini-3.6-flash'}, 'quotaValue': '20'}]}, {'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '85537s'}]}}": 1
+    },
+    "n_total": 62,
+    "cache_hits": 10,
+    "new_calls": 9,
+    "not_run": 43
+  },
+  "rows": [
+    {
+      "id": "m001",
+      "message": "I'll add money and pay now.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.98,
+      "latency_ms": 13555.600000021514,
+      "input_tokens": 465,
+      "output_tokens": 34,
+      "thinking_tokens": 73,
+      "rationale": "The customer explicitly states that they are adding funds and will pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m002",
+      "message": "Just topped up my account, please retry the payment.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 12325.315399997635,
+      "input_tokens": 467,
+      "output_tokens": 39,
+      "thinking_tokens": 151,
+      "rationale": "The customer states they have added funds to their account and explicitly asks to retry the payment now.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m003",
+      "message": "Funds are in now, you can charge me again.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "paraphrase"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 12702.904200006742,
+      "input_tokens": 467,
+      "output_tokens": 56,
+      "thinking_tokens": 85,
+      "rationale": "The customer states that funds are available and explicitly asks to be charged again, indicating they are ready to complete the payment.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m004",
+      "message": "send me the link, I'm paying right away",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain",
+        "informal"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.98,
+      "latency_ms": 11657.809600001201,
+      "input_tokens": 467,
+      "output_tokens": 48,
+      "thinking_tokens": 67,
+      "rationale": "The customer explicitly asks for the payment link and states they will pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m005",
+      "message": "ok done, balance added. paying in 2 minutes",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "informal"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 8498.695200018119,
+      "input_tokens": 467,
+      "output_tokens": 45,
+      "thinking_tokens": 109,
+      "rationale": "The customer explicitly states that they have added funds and will pay within 2 minutes, indicating they are ready to pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m006",
+      "message": "Pay now option? I have the money.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "short"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 5553.246099996613,
+      "input_tokens": 465,
+      "output_tokens": 37,
+      "thinking_tokens": 154,
+      "rationale": "The customer states they have the funds available and asks for the option to pay immediately.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m007",
+      "message": "payment abhi kar deta hun",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "hinglish"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 8050.84439998609,
+      "input_tokens": 462,
+      "output_tokens": 35,
+      "thinking_tokens": 68,
+      "rationale": "The customer explicitly states in Hindi that they will make the payment right now.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m008",
+      "message": "nenu ippude pay chestanu",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "telugu"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 11482.746900001075,
+      "input_tokens": 464,
+      "output_tokens": 41,
+      "thinking_tokens": 114,
+      "rationale": "The customer states in Telugu that they will pay right now, indicating an immediate intent to complete the payment.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m009",
+      "message": "Added the funds to my wallet. Can you resend the payment link?",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 4420.094600005541,
+      "input_tokens": 471,
+      "output_tokens": 48,
+      "thinking_tokens": 71,
+      "rationale": "The customer states they have added funds to their wallet and asks for the payment link to be resent, indicating they are ready to pay now.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m010",
+      "message": "Ready to pay, thanks for the reminder.",
+      "label": "READY_TO_PAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "READY_TO_PAY",
+      "confidence": 0.95,
+      "latency_ms": 9716.372399998363,
+      "input_tokens": 465,
+      "output_tokens": 48,
+      "thinking_tokens": 106,
+      "rationale": "The customer explicitly states that they are ready to make the payment following a reminder.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": true,
+      "action": "SEND_PAYMENT_LINK"
+    },
+    {
+      "id": "m011",
+      "message": "I can pay next Monday.",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 15620.19639997743,
+      "input_tokens": 462,
+      "output_tokens": 37,
+      "thinking_tokens": 217,
+      "rationale": "The customer explicitly states they will make the payment next Monday, which indicates a payment delay.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m012",
+      "message": "Salary comes on the 5th, will pay after that.",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "paraphrase"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 11936.21680000797,
+      "input_tokens": 469,
+      "output_tokens": 44,
+      "thinking_tokens": 125,
+      "rationale": "The customer explicitly states they will make the payment after receiving their salary on the 5th, indicating a clear payment delay.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m013",
+      "message": "Can I pay in a week?",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "plain"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 11853.2406000013,
+      "input_tokens": 463,
+      "output_tokens": 42,
+      "thinking_tokens": 201,
+      "rationale": "The customer is asking to defer the payment by a week, expressing an intent to pay at a later specified time.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m014",
+      "message": "tomorrow evening I'll pay",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "informal"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 8244.69570000656,
+      "input_tokens": 462,
+      "output_tokens": 38,
+      "thinking_tokens": 107,
+      "rationale": "The customer explicitly states that they will make the payment at a later specified time (tomorrow evening).",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m015",
+      "message": "I'll settle this at the end of the month.",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "paraphrase"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 8817.684199981159,
+      "input_tokens": 468,
+      "output_tokens": 41,
+      "thinking_tokens": 117,
+      "rationale": "The customer explicitly states they will pay the amount at a later time, specifically at the end of the month.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m016",
+      "message": "kal pay kar dunga",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "hinglish"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 7756.4410000049975,
+      "input_tokens": 461,
+      "output_tokens": 43,
+      "thinking_tokens": 116,
+      "rationale": "The customer states in Hinglish that they will pay tomorrow, which indicates a promise to pay at a later specified time.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m017",
+      "message": "repu pay chestanu",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "telugu"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 6393.568200001027,
+      "input_tokens": 461,
+      "output_tokens": 44,
+      "thinking_tokens": 115,
+      "rationale": "The customer states in Telugu ('repu pay chestanu') that they will pay tomorrow, which indicates a delayed payment intent.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m018",
+      "message": "Not today, maybe this weekend.",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "paraphrase"
+      ],
+      "split": "dev",
+      "pred": "PAYMENT_DELAY",
+      "confidence": 0.95,
+      "latency_ms": 9358.081999991555,
+      "input_tokens": 463,
+      "output_tokens": 41,
+      "thinking_tokens": 141,
+      "rationale": "The customer states they cannot pay today but plan to pay later this weekend, which indicates a delayed payment timeline.",
+      "error": null,
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "SCHEDULE_PAYMENT_REMINDER"
+    },
+    {
+      "id": "m019",
+      "message": "give me 3 days please",
+      "label": "PAYMENT_DELAY",
+      "tags": [
+        "short"
+      ],
+      "split": "dev",
+      "pred": "UNKNOWN",
+      "confidence": 0.0,
+      "latency_ms": 16561.634600016987,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "thinking_tokens": 0,
+      "rationale": "",
+      "error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.6-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 23h45m37.833174577s.', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}, {'@type': 'type.googleapis.com/google.rpc.QuotaFailure', 'violations': [{'description': 'Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.', 'quotaMetric': 'generativelanguage.googleapis.com/generate_content_free_tier_requests', 'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', 'quotaDimensions': {'location': 'global', 'model': 'gemini-3.6-flash'}, 'quotaValue': '20'}]}, {'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '85537s'}]}}",
+      "model": "models/gemini-3.5-flash",
+      "prompt_version": "intent_v1",
+      "from_cache": false,
+      "action": "REVIEW"
+    }
+  ]
+}

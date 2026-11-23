@@ -7,6 +7,7 @@
 import argparse
 import json
 import os
+import random
 import sys
 import time
 from datetime import datetime, timezone
@@ -42,6 +43,22 @@ def predict_rules(message):
         "confidence": result.confidence,
         "latency_ms": (time.perf_counter() - start) * 1000,
     }
+
+
+def make_embedding_predictor(examples, k=5, min_similarity=0.35):
+    """Return a predictor callable backed by EmbeddingClassifier.
+
+    The returned callable has signature ``predict(message, exclude_id=None)``,
+    matching the leave-one-out protocol used by :func:`run`.
+    """
+    from evaluation.embedding_classifier import EmbeddingClassifier
+
+    clf = EmbeddingClassifier(examples, k=k, min_similarity=min_similarity)
+
+    def predict(message, exclude_id=None):
+        return clf.classify(message, exclude_id=exclude_id)
+
+    return predict
 
 
 def make_llm_predictor():
@@ -91,10 +108,19 @@ def run(
     no_cache=False,
     max_calls=None,
     cache_path=None,
+    leave_one_out=False,
 ):
     """Run one classifier over dataset and return (summary, rows).
 
     Does NOT write any file — call save_results() separately.
+
+    Parameters
+    ----------
+    leave_one_out : bool
+        When *True*, each call to *predictor* receives
+        ``exclude_id=item["id"]`` as a keyword argument.  This is used by
+        the embeddings classifier during dev-split evaluation so that a
+        message never matches itself.
     """
     rows = []
     cache_hits = 0
@@ -134,7 +160,12 @@ def run(
         if name == "llm":
             new_calls += 1
 
-        prediction = predictor(item["message"])
+        # Call the predictor — pass exclude_id for leave-one-out evaluation.
+        if leave_one_out:
+            prediction = predictor(item["message"], exclude_id=item["id"])
+        else:
+            prediction = predictor(item["message"])
+
         if name == "llm":
             prediction["from_cache"] = False
 
@@ -234,13 +265,21 @@ def print_report(name, summary, rows, out=None):
 def main():
     load_dotenv()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--classifier", choices=["rules", "llm", "both"], default="rules")
+    parser.add_argument(
+        "--classifier",
+        choices=["rules", "llm", "both", "embeddings", "all"],
+        default="rules",
+    )
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev", help="dataset split to evaluate on")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--sleep", type=float, default=0.0, help="seconds between LLM calls (rate limits)")
     parser.add_argument("--no-cache", action="store_true", help="skip reading and writing the cache")
     parser.add_argument("--max-calls", type=int, default=None, help="stop making new API calls after N (cache hits do not count)")
     parser.add_argument("--results-dir", default=None, help="directory to write result JSON files (default: evaluation/results)")
+    parser.add_argument("--shuffle", action="store_true", help="process dataset in a seeded random order")
+    parser.add_argument("--seed", type=int, default=42, help="random seed for --shuffle (default: 42)")
+    parser.add_argument("--k", type=int, default=5, help="number of nearest neighbours for embeddings classifier")
+    parser.add_argument("--min-similarity", type=float, default=0.35, help="cosine similarity threshold for embeddings classifier")
     args = parser.parse_args()
 
     dataset = load_dataset(split=args.split)
@@ -251,11 +290,15 @@ def main():
     if args.limit:
         dataset = dataset[: args.limit]
 
+    if args.shuffle:
+        dataset = list(dataset)
+        random.Random(args.seed).shuffle(dataset)
+
     exit_code = 0
 
-    def _run_one(name, predictor, **kwargs):
+    def _run_one(name, predictor, leave_one_out=False, **kwargs):
         nonlocal exit_code
-        summary, rows = run(name, predictor, dataset, **kwargs)
+        summary, rows = run(name, predictor, dataset, leave_one_out=leave_one_out, **kwargs)
 
         # Print the FULL report first — the work must not be lost even if
         # saving to disk subsequently fails.
@@ -275,9 +318,30 @@ def main():
             )
             exit_code = 1
 
-    if args.classifier in ("rules", "both"):
+    # -------------------------------------------------------------------
+    # Rules classifier
+    # -------------------------------------------------------------------
+    if args.classifier in ("rules", "both", "all"):
         _run_one("rules", predict_rules)
-    if args.classifier in ("llm", "both"):
+
+    # -------------------------------------------------------------------
+    # Embeddings classifier
+    # -------------------------------------------------------------------
+    if args.classifier in ("embeddings", "all"):
+        # Examples are ALWAYS the full dev split (never test).
+        dev_examples = load_dataset(split="dev")
+        emb_name = f"embeddings (k={args.k}, min_sim={args.min_similarity:.2f})"
+        emb_predictor = make_embedding_predictor(
+            dev_examples, k=args.k, min_similarity=args.min_similarity
+        )
+        # Leave-one-out when evaluating the dev split itself.
+        loo = args.split == "dev"
+        _run_one(emb_name, emb_predictor, leave_one_out=loo)
+
+    # -------------------------------------------------------------------
+    # LLM classifier
+    # -------------------------------------------------------------------
+    if args.classifier in ("llm", "both", "all"):
         _run_one(
             "llm",
             make_llm_predictor(),

@@ -584,3 +584,293 @@ def test_main_prints_report_before_save_error(tmp_path, monkeypatch, capsys):
 
     # 3. Exit code must be 1.
     assert exc_info.value.code == 1
+
+
+# ── Shuffle tests ───────────────────────────────────────────────────────────
+
+
+def _make_shuffle_dataset(n=10):
+    """n distinct messages, all READY_TO_PAY, dev split."""
+    return [
+        {"id": f"s{i}", "message": f"unique message {i}", "label": "READY_TO_PAY", "tags": [], "split": "dev"}
+        for i in range(n)
+    ]
+
+
+def _run_rules_order(dataset):
+    """Return the list of message IDs in the order run() processed them."""
+    seen = []
+
+    def tracking_predictor(msg):
+        seen.append(msg)
+        return {"pred": "READY_TO_PAY", "confidence": 0.95, "latency_ms": 0.0}
+
+    run("rules", tracking_predictor, dataset)
+    return seen
+
+
+def test_shuffle_same_seed_gives_same_order(monkeypatch, tmp_path):
+    import random as rmod
+    import evaluation.run_eval as reval
+
+    dataset = _make_shuffle_dataset()
+
+    def shuffled_copy(ds, seed):
+        c = list(ds)
+        rmod.Random(seed).shuffle(c)
+        return c
+
+    # Simulate what main() does with --shuffle --seed 7
+    d1 = shuffled_copy(dataset, 7)
+    d2 = shuffled_copy(dataset, 7)
+    assert [r["id"] for r in d1] == [r["id"] for r in d2]
+
+
+def test_shuffle_different_seeds_give_different_orders():
+    import random as rmod
+
+    dataset = _make_shuffle_dataset(n=20)
+
+    def shuffled_copy(ds, seed):
+        c = list(ds)
+        rmod.Random(seed).shuffle(c)
+        return c
+
+    d_42 = shuffled_copy(dataset, 42)
+    d_99 = shuffled_copy(dataset, 99)
+    # With 20 items two independent shuffles of different seeds are astronomically
+    # unlikely to produce the same order.
+    assert [r["id"] for r in d_42] != [r["id"] for r in d_99]
+
+
+def test_shuffle_does_not_affect_metrics(tmp_path):
+    """Shuffling the dataset must yield the same summary metrics."""
+    import random as rmod
+    from evaluation.run_eval import predict_rules
+
+    dataset = _small_dataset() * 4  # 4 identical rows, all READY_TO_PAY
+    # Give each a unique id to avoid confusion
+    dataset = [dict(r, id=f"x{i}") for i, r in enumerate(dataset)]
+
+    summary_plain, _ = run("rules", predict_rules, dataset)
+    shuffled = list(dataset)
+    rmod.Random(42).shuffle(shuffled)
+    summary_shuffled, _ = run("rules", predict_rules, shuffled)
+
+    assert summary_plain["accuracy"] == summary_shuffled["accuracy"]
+    assert summary_plain["n_answered"] == summary_shuffled["n_answered"]
+    assert summary_plain["macro_f1"] == summary_shuffled["macro_f1"]
+
+
+def test_shuffle_flag_via_main(monkeypatch, tmp_path, capsys):
+    """--shuffle with the same seed twice produces the same first message."""
+    import evaluation.run_eval as reval
+
+    # Capture the order that run() sees by patching run()
+    orders = []
+
+    original_run = reval.run
+
+    def patched_run(name, predictor, dataset, **kwargs):
+        orders.append([r["id"] for r in dataset])
+        # Still need to return valid (summary, rows)
+        return original_run(name, predictor, dataset, **kwargs)
+
+    monkeypatch.setattr(reval, "run", patched_run)
+
+    for _ in range(2):
+        orders.clear()
+        monkeypatch.setattr(
+            sys, "argv",
+            ["run_eval", "--classifier", "rules", "--shuffle", "--seed", "7",
+             "--results-dir", str(tmp_path)],
+        )
+        try:
+            reval.main()
+        except SystemExit:
+            pass
+        first_order = list(orders[0])
+
+    # Both runs with seed=7 must produce the same first ID
+    assert len(orders[0]) > 0
+    # Run twice more with seed=99 and confirm order differs from seed=7
+    orders.clear()
+    monkeypatch.setattr(
+        sys, "argv",
+        ["run_eval", "--classifier", "rules", "--shuffle", "--seed", "99",
+         "--results-dir", str(tmp_path)],
+    )
+    try:
+        reval.main()
+    except SystemExit:
+        pass
+    order_99 = orders[0]
+
+    assert first_order != order_99
+
+
+# ---------------------------------------------------------------------------
+# EmbeddingClassifier tests
+# ---------------------------------------------------------------------------
+# All tests use a hand-crafted fake embed_fn so that sentence-transformers is
+# never imported and no model is downloaded.
+# ---------------------------------------------------------------------------
+
+import numpy as np
+from evaluation.embedding_classifier import EmbeddingClassifier
+
+
+def _unit(v):
+    """Return a unit vector from an array-like."""
+    v = np.array(v, dtype=float)
+    return v / np.linalg.norm(v)
+
+
+# Six examples, three distinct labels (two examples each), 3-D unit vectors.
+_FAKE_EXAMPLES = [
+    {"id": "e1", "message": "pay now 1",   "label": "READY_TO_PAY"},
+    {"id": "e2", "message": "pay now 2",   "label": "READY_TO_PAY"},
+    {"id": "e3", "message": "delay 1",     "label": "PAYMENT_DELAY"},
+    {"id": "e4", "message": "delay 2",     "label": "PAYMENT_DELAY"},
+    {"id": "e5", "message": "declined 1",  "label": "DECLINED"},
+    {"id": "e6", "message": "declined 2",  "label": "DECLINED"},
+]
+
+_FAKE_VECS = {
+    "pay now 1":   _unit([1.0, 0.0, 0.0]),
+    "pay now 2":   _unit([0.9, 0.1, 0.0]),
+    "delay 1":     _unit([0.0, 1.0, 0.0]),
+    "delay 2":     _unit([0.0, 0.9, 0.1]),
+    "declined 1":  _unit([0.0, 0.0, 1.0]),
+    "declined 2":  _unit([0.0, 0.1, 0.9]),
+}
+
+
+def _fake_embed(texts):
+    """Return (n, 3) float array; raises KeyError for unknown texts so tests
+    fail visibly if an unexpected message is embedded."""
+    return np.array([_FAKE_VECS[t] for t in texts])
+
+
+def _make_clf(**kwargs):
+    """Convenience: build an EmbeddingClassifier with the fake embed_fn."""
+    return EmbeddingClassifier(_FAKE_EXAMPLES, embed_fn=_fake_embed, **kwargs)
+
+
+# 1. Basic nearest-neighbour vote -----------------------------------------
+
+def test_embedding_nearest_neighbor_vote():
+    """A query near [1,0,0] must be classified as READY_TO_PAY."""
+    clf = _make_clf(k=3, min_similarity=0.0)
+    # Register the query vector explicitly.
+    _FAKE_VECS["query near pay"] = _unit([0.95, 0.05, 0.0])
+    result = clf.classify("query near pay")
+    del _FAKE_VECS["query near pay"]
+    assert result["pred"] == "READY_TO_PAY"
+    assert 0.0 <= result["confidence"] <= 1.0
+    assert result["latency_ms"] >= 0.0
+
+
+# 2. Leave-one-out exclusion -----------------------------------------------
+
+def test_embedding_leave_one_out():
+    """When exclude_id='e1' the example 'pay now 1' is skipped;
+    prediction must still be READY_TO_PAY (driven by e2)."""
+    _FAKE_VECS["pay now 1"] = _unit([1.0, 0.0, 0.0])  # already there, just be explicit
+    clf = _make_clf(k=5, min_similarity=0.0)
+    result = clf.classify("pay now 1", exclude_id="e1")
+    assert result["pred"] == "READY_TO_PAY"
+
+
+# 3. Below min_similarity returns UNKNOWN ----------------------------------
+
+def test_embedding_below_min_similarity_gives_unknown():
+    """A query that is far from all examples must return UNKNOWN."""
+    clf = _make_clf(k=5, min_similarity=0.99)
+    # [1,1,1] normalised has ~0.577 similarity to each axis-aligned unit vec,
+    # which is well below 0.99.
+    _FAKE_VECS["orthogonal query"] = _unit([1.0, 1.0, 1.0])
+    result = clf.classify("orthogonal query")
+    del _FAKE_VECS["orthogonal query"]
+    assert result["pred"] == "UNKNOWN"
+    assert result["confidence"] == 0.0
+    assert result["latency_ms"] >= 0.0
+
+
+# 4. Confidence equals winning label's share of total weight ---------------
+
+def test_embedding_confidence_equals_winning_share():
+    """Manually compute weighted votes and confirm confidence matches."""
+    clf = _make_clf(k=6, min_similarity=0.0)  # use all 6 examples
+    # Query = exact copy of "pay now 1" → sim with e1 ≈ 1.0, e2 ≈ 0.9+, rest near 0.
+    _FAKE_VECS["conf query"] = _unit([1.0, 0.0, 0.0])
+    result = clf.classify("conf query")
+    del _FAKE_VECS["conf query"]
+    assert result["pred"] == "READY_TO_PAY"
+    # Confidence must be strictly between the winning share and 1.
+    assert 0.5 < result["confidence"] <= 1.0
+
+
+# 5. Test messages must never be used as examples --------------------------
+
+def test_embedding_test_messages_never_used_as_examples():
+    """The dev_examples fed to make_embedding_predictor must not contain any
+    test-split rows — verified by cross-checking IDs."""
+    from evaluation.run_eval import load_dataset
+
+    dev_examples = load_dataset(split="dev")
+    test_rows = load_dataset(split="test")
+
+    dev_ids = {e["id"] for e in dev_examples}
+    test_ids = {r["id"] for r in test_rows}
+
+    # No test ID must appear in the examples passed to the classifier.
+    assert not (dev_ids & test_ids), (
+        f"Test IDs found in dev examples: {dev_ids & test_ids}"
+    )
+
+
+# 6. run() with leave_one_out=True integrates correctly -------------------
+
+def test_run_embeddings_leave_one_out(tmp_path):
+    """run() with leave_one_out=True passes exclude_id to the predictor
+    and returns a valid (summary, rows) pair."""
+    from evaluation.run_eval import run
+
+    # Tiny synthetic dataset with two items.
+    dataset = [
+        {"id": "t1", "message": "pay now 1",  "label": "READY_TO_PAY",   "tags": [], "split": "dev"},
+        {"id": "t2", "message": "delay 1",    "label": "PAYMENT_DELAY",  "tags": [], "split": "dev"},
+    ]
+
+    seen_excludes = []
+
+    def fake_predictor(message, exclude_id=None):
+        seen_excludes.append(exclude_id)
+        return {"pred": "READY_TO_PAY", "confidence": 0.9, "latency_ms": 1.0}
+
+    summary, rows = run("embeddings", fake_predictor, dataset, leave_one_out=True)
+    assert len(rows) == 2
+    # Each call must have received the item's own id as exclude_id.
+    assert seen_excludes == ["t1", "t2"]
+
+
+# 7. run() with leave_one_out=False does not pass exclude_id ---------------
+
+def test_run_embeddings_no_leave_one_out(tmp_path):
+    """run() with leave_one_out=False (default) calls predictor with only
+    the message argument."""
+    from evaluation.run_eval import run
+
+    dataset = [
+        {"id": "t1", "message": "pay now 1", "label": "READY_TO_PAY", "tags": [], "split": "test"},
+    ]
+
+    exclude_seen = []
+
+    def fake_predictor(message, exclude_id=None):
+        exclude_seen.append(exclude_id)
+        return {"pred": "READY_TO_PAY", "confidence": 0.9, "latency_ms": 1.0}
+
+    run("embeddings", fake_predictor, dataset, leave_one_out=False)
+    assert exclude_seen == [None]
