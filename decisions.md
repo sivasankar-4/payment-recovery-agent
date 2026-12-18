@@ -32,6 +32,21 @@ Format: what I tried -> numbers -> what I chose -> why.
   no worst-mistakes list yet; the 10 dev messages not auto-handled
   went to review by confidence/policy, which is the safe direction.
 
+- Ceiling: 52/62 dev and 17/20 test are the maximum auto-handled
+  scores possible (the rest are correctly UNKNOWN), so the LLM hit
+  the metric's ceiling; describe it that way, not as 83.9% of 100.
+  Zero confident-but-wrong in 52 tries still allows a true rate up to
+  roughly 3/52 (~6%).
+- Prompt leakage: intent_v1 contains example phrases mirroring dev
+  messages, so dev partly measures style familiarity; test was not
+  tuned on but shares the author's style. Honest claim: handled every
+  clear-intent message in this AI-written set with no confident
+  mistakes. Never quote "100% accuracy" alone.
+- Latency finding: p50 fell from ~9.4s (gemini-3.5-flash partial) to
+  778 ms (flash-lite) with 0 thinking tokens, so the webhook latency
+  concern mostly disappears with this model; different models, so the
+  cause is not isolated.
+
 ## 3. Embeddings baseline (measured)
 - Model: paraphrase-multilingual-MiniLM-L12-v2, k=5, min-similarity 0.35,
   similarity-weighted vote; dev evaluated leave-one-out, test evaluated

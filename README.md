@@ -90,6 +90,18 @@ than mixing models. The dataset is AI-written and small, so 100%
 accuracy reflects the data as much as the model; the headline
 comparison is auto-handled-correctly and confident-but-wrong.
 
+Two more caveats: 52/62 is the maximum auto-handled score possible on
+this dev set (10 messages are correctly UNKNOWN and never count as
+auto-handled), so the LLM hit the metric's ceiling rather than scoring
+83.9% of 100; likewise 17/20 is the test ceiling. And prompt
+`intent_v1` contains example phrases that mirror dev messages, so the
+dev result partly reflects the model having seen the set's style; the
+test split was not tuned on but was written in the same style. Zero
+confident-but-wrong in 52 tries does not prove a 0% rate (rough upper
+bound ~3/52, about 6%). The honest claim is: the LLM handled every
+clear-intent message in this AI-written set with no confident
+mistakes. Do not quote "100% accuracy" without that context.
+
 Dataset: `evaluation/dataset.jsonl` (82 hand-labeled messages: 62 dev + 20 test; labels need your review).
 
 ## Action adapters
