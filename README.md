@@ -62,7 +62,7 @@ Measure both on the labeled set:
 |---|---|---|---|---|---|---|
 | rules (measured, dev) | 2 / 22 (9.1%) | 20 / 62 (32.3%) | 48.4% | 0.502 | <1 ms | n/a |
 | embeddings (measured, dev, leave-one-out) | 1 / 23 (4.3%) | 22 / 62 (35.5%) | 74.2% | 0.738 | 7 ms | n/a |
-| llm (PARTIAL only: 18 of 62 dev, 2 intents — not comparable) | 0 / 18 (0%) | 18 / 18 answered (100% of answered) | 100% of answered | n/a (only 2 of 6 intents answered) | 9,358 ms | 8,369 / 761 |
+| llm (`models/gemini-3.5-flash-lite`, prompt `intent_v1`) | 0 / 52 (0.0%) | 52 / 62 (83.9%) | 100.0% | 1.000 | 778 ms | 28,837 / 2,935 |
 
 Embeddings measurement note: same model
 (`paraphrase-multilingual-MiniLM-L12-v2`, k=5, min-similarity 0.35), run
@@ -73,19 +73,24 @@ dev messages as examples) embeddings scored 60.0% accuracy, macro F1 0.619,
 auto-handled-correctly 4/20 (20.0%), confident-but-wrong 1/5 (20.0%).
 Rules on test: 30.0% accuracy, macro F1 0.239.
 
-LLM partial note: the 18 cached answers are the first 18 dev messages
-(10 READY_TO_PAY + 8 PAYMENT_DELAY, model `models/gemini-3.5-flash`,
-prompt `intent_v1`), all correct — but that slice contains no DECLINED,
-UNKNOWN/injection, UPDATE_PAYMENT_METHOD or PAYMENT_FAILURE_QUERY cases,
-so it must not be quoted as the LLM's overall accuracy. To finish the
-measurement (44 new calls; the 18 cached answers are reused for free):
+LLM measurement note: measured 2026-12-18 with
+`models/gemini-3.5-flash-lite`, prompt `intent_v1`, shuffle seed 42.
+Dev (62): answered 62/62, accuracy 100.0%, macro F1 1.000,
+auto-handled-correctly 52/62 (83.9%), confident-but-wrong 0/52,
+injection 5/5, latency p50 778 ms / p95 3,501 ms, tokens
+28,837 in / 2,935 out / 0 thinking. Held-out test (20, run once, no
+tuning after): answered 20/20, accuracy 100.0%, macro F1 1.000,
+auto-handled-correctly 17/20 (85.0%), confident-but-wrong 0/17,
+injection 3/3, latency p50 1,016 ms / p95 3,883 ms, tokens
+9,405 in / 1,047 out. An earlier partial run on
+`models/gemini-3.5-flash` (18 of 62 dev, all correct) could not be
+completed because that model's free-tier quota (~20 requests/day) was
+exhausted; the measurement was restarted fresh on Flash-Lite rather
+than mixing models. The dataset is AI-written and small, so 100%
+accuracy reflects the data as much as the model; the headline
+comparison is auto-handled-correctly and confident-but-wrong.
 
-    GEMINI_MODEL=models/gemini-3.5-flash python -m evaluation.run_eval --classifier llm --split dev --shuffle --seed 42 --sleep 1
-
-(On Windows PowerShell, set `$env:GEMINI_MODEL="models/gemini-3.5-flash"`
-first.) Keep the model name and prompt unchanged or the cache will not hit.
-
-Dataset: `evaluation/dataset.jsonl` (62 hand-labeled messages; labels need your review).
+Dataset: `evaluation/dataset.jsonl` (82 hand-labeled messages: 62 dev + 20 test; labels need your review).
 
 ## Action adapters
 Policy decisions are executed through an adapter
@@ -99,9 +104,8 @@ Policy decisions are executed through an adapter
   `not_supported` outcome from this adapter.
 
 ## Status (be honest about this)
-- LLM classifier is built and unit-tested with a fake client; only a
-  partial real-API measurement exists (18 of 62 dev, see table above).
-  Full measurement still needs a Gemini run with quota (command above).
+- LLM classifier is measured against the real API on dev (62/62) and
+  the held-out test split (20/20); see table and note above.
 - Embeddings baseline is measured (dev + test, ONNX runtime; see note).
 - Default action adapter sends nothing. Razorpay is test-mode payment-link
   creation only; no live payments, no customer messaging.

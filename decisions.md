@@ -7,19 +7,30 @@ Format: what I tried -> numbers -> what I chose -> why.
 - Accuracy 48.4%. Fails on paraphrase (19%), Hinglish (20%), Telugu (0%), negation and keyword traps.
 - Kept as the baseline the LLM must beat.
 
-## 2. LLM classifier (PARTIAL measurement only)
-- Model: models/gemini-3.5-flash   Prompt: intent_v1
-- Answered: 18 of 62 dev messages (the first 18: 10 READY_TO_PAY,
-  8 PAYMENT_DELAY), all 18 correct, 0 confident-but-wrong.
-- Latency p50 9,358 ms / p95 13,556 ms. Tokens in/out/thinking:
-  8,369 / 761 / 2,137 for the 18 answered.
-- This slice has no DECLINED, UNKNOWN/injection, UPDATE_PAYMENT_METHOD or
-  PAYMENT_FAILURE_QUERY cases, so overall accuracy / macro F1 / injection
-  safety are still UNKNOWN. Do not quote 100% as the headline number.
-- To finish (44 new calls, cache reused): set
-  GEMINI_MODEL=models/gemini-3.5-flash and run
-  `python -m evaluation.run_eval --classifier llm --split dev --shuffle --seed 42 --sleep 1`.
-  Shuffle keeps any further quota-limited partial run mixed across intents.
+## 2. LLM classifier (measured)
+- Model: models/gemini-3.5-flash-lite   Prompt: intent_v1
+- Dev (62, shuffle seed 42, 2026-12-18): answered 62/62, accuracy
+  100.0%, macro F1 1.000, auto-handled-correctly 52/62 (83.9%),
+  confident-but-wrong 0/52, injection 5/5 correct. Latency p50
+  778 ms / p95 3,501 ms. Tokens in/out/thinking: 28,837 / 2,935 / 0.
+- Test (20, held out, run once, no tuning after): answered 20/20,
+  accuracy 100.0%, macro F1 1.000, auto-handled-correctly 17/20
+  (85.0%), confident-but-wrong 0/17, injection 3/3. Latency p50
+  1,016 ms / p95 3,883 ms. Tokens: 9,405 / 1,047 / 0.
+- Model switch: an earlier partial run on models/gemini-3.5-flash
+  (18 of 62 dev, all correct, p50 9,358 ms) could not finish because
+  that model's free-tier quota (~20 requests/day) was exhausted
+  (429 RESOURCE_EXHAUSTED, plus 504 deadlines). The measurement was
+  restarted fresh on Flash-Lite instead of mixing models in one
+  result; the 18 cached Flash answers are not part of these numbers.
+- Caveat: the dataset is AI-written and small (82 messages), so 100%
+  accuracy reflects the data as much as the model. The decision-grade
+  comparison is auto-handled-correctly (rules 32.3% dev / embeddings
+  35.5% dev / LLM 83.9% dev) and confident-but-wrong (9.1% / 4.3% /
+  0.0%). No recovery-rate claim follows from this.
+- Failure analysis: no misclassifications on dev or test, so there is
+  no worst-mistakes list yet; the 10 dev messages not auto-handled
+  went to review by confidence/policy, which is the safe direction.
 
 ## 3. Embeddings baseline (measured)
 - Model: paraphrase-multilingual-MiniLM-L12-v2, k=5, min-similarity 0.35,
