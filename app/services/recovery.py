@@ -1,7 +1,8 @@
 from app.database import save_audit_log
 from app.schemas.intent import Intent
 from app.schemas.intentresult import IntentResult
-from app.services.action_executor import execute_action
+from app.services.action_adapters import ActionContext
+from app.services.action_executor import execute_action_outcome
 from app.services.classifier import classify_intent
 from app.services.policy import evaluate_policy
 
@@ -14,6 +15,9 @@ def recover_payment(
     failure_reason: str,
     event_id: str,
     payment_id: str,
+    customer_name: str = "",
+    customer_email: str = "",
+    amount: float = 0.0,
 ) -> dict:
     has_message = bool(message and message.strip())
     if has_message:
@@ -43,9 +47,21 @@ def recover_payment(
         reason=policy_result.reason,
     )
 
+    outcome = execute_action_outcome(
+        policy_result,
+        context=ActionContext(
+            event_id=event_id,
+            payment_id=payment_id,
+            customer_name=customer_name,
+            customer_email=customer_email,
+            amount=amount,
+            failure_reason=failure_reason,
+        ),
+    )
     return {
         "intent": intent_result.intent.value,
         "action": policy_result.action.value,
         "reason": policy_result.reason,
-        "result": execute_action(policy_result),
+        "result": outcome.detail,
+        "action_outcome": outcome.as_dict(),
     }

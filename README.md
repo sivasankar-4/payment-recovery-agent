@@ -60,12 +60,49 @@ Measure both on the labeled set:
 
 | Classifier | Confident-but-wrong | Auto-handled-correctly | Accuracy | Macro F1 | p50 latency | Tokens in/out |
 |---|---|---|---|---|---|---|
-| rules (measured) | 2 / 22 (9.1%) | 20 / 62 (32.3%) | 48.4% | 0.502 | <1 ms | n/a |
-| llm (TODO: run it) | | | | | | |
+| rules (measured, dev) | 2 / 22 (9.1%) | 20 / 62 (32.3%) | 48.4% | 0.502 | <1 ms | n/a |
+| embeddings (measured, dev, leave-one-out) | 1 / 23 (4.3%) | 22 / 62 (35.5%) | 74.2% | 0.738 | 7 ms | n/a |
+| llm (PARTIAL only: 18 of 62 dev, 2 intents — not comparable) | 0 / 18 (0%) | 18 / 18 answered (100% of answered) | 100% of answered | n/a (only 2 of 6 intents answered) | 9,358 ms | 8,369 / 761 |
+
+Embeddings measurement note: same model
+(`paraphrase-multilingual-MiniLM-L12-v2`, k=5, min-similarity 0.35), run
+through the ONNX runtime (fastembed) because the PyTorch download was not
+available in the measurement environment; the sentence-transformers code
+path itself was not re-run there. On the held-out test split (20 messages,
+dev messages as examples) embeddings scored 60.0% accuracy, macro F1 0.619,
+auto-handled-correctly 4/20 (20.0%), confident-but-wrong 1/5 (20.0%).
+Rules on test: 30.0% accuracy, macro F1 0.239.
+
+LLM partial note: the 18 cached answers are the first 18 dev messages
+(10 READY_TO_PAY + 8 PAYMENT_DELAY, model `models/gemini-3.5-flash`,
+prompt `intent_v1`), all correct — but that slice contains no DECLINED,
+UNKNOWN/injection, UPDATE_PAYMENT_METHOD or PAYMENT_FAILURE_QUERY cases,
+so it must not be quoted as the LLM's overall accuracy. To finish the
+measurement (44 new calls; the 18 cached answers are reused for free):
+
+    GEMINI_MODEL=models/gemini-3.5-flash python -m evaluation.run_eval --classifier llm --split dev --shuffle --seed 42 --sleep 1
+
+(On Windows PowerShell, set `$env:GEMINI_MODEL="models/gemini-3.5-flash"`
+first.) Keep the model name and prompt unchanged or the cache will not hit.
 
 Dataset: `evaluation/dataset.jsonl` (62 hand-labeled messages; labels need your review).
 
+## Action adapters
+Policy decisions are executed through an adapter
+(`app/services/action_adapters.py`), selected with `ACTION_ADAPTER`:
+- `log` (default): records the intended action and sends nothing. The
+  webhook response `action_outcome.status` is `logged_not_sent`.
+- `razorpay`: creates a Razorpay payment link in **test mode only**
+  (`RAZORPAY_KEY_ID` must start with `rzp_test_`; live keys are refused).
+  The link is created with notifications off, so nothing is sent to the
+  customer. Reminder/explanation/retry actions return an explicit
+  `not_supported` outcome from this adapter.
+
 ## Status (be honest about this)
-- LLM classifier is built and unit-tested with a fake client, but not yet measured against the real API.
-- Actions are stubs; nothing is actually sent.
-- No Razorpay integration yet.
+- LLM classifier is built and unit-tested with a fake client; only a
+  partial real-API measurement exists (18 of 62 dev, see table above).
+  Full measurement still needs a Gemini run with quota (command above).
+- Embeddings baseline is measured (dev + test, ONNX runtime; see note).
+- Default action adapter sends nothing. Razorpay is test-mode payment-link
+  creation only; no live payments, no customer messaging.
+- Test suite: 102 tests passing at last run.

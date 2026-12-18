@@ -32,6 +32,9 @@ def handle_payment_event(event: PaymentEvent) -> dict:
         failure_reason=event.failure_reason,
         event_id=event.event_id,
         payment_id=event.payment_id,
+        customer_name=event.customer.name,
+        customer_email=event.customer.email,
+        amount=event.amount,
     )
 
     return {"status": "processed", "event_id": event.event_id, **outcome}
