@@ -1,4 +1,4 @@
-const API_URL = 'http://127.0.0.1:8000'
+const API_URL = '' // relative: same origin in deploy, Vite proxy in dev
 export async function getPayments() {
     const response = await fetch(`${API_URL}/api/payments`)
 

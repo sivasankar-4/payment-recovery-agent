@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: payment-recovery-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && cd frontend && npm ci && npm run build
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: CLASSIFIER
+        value: rules
+      - key: ACTION_ADAPTER
+        value: log
+      - key: DEMO_SEED
+        value: "true"
+      - key: WEBHOOK_SECRET
+        sync: false

@@ -16,3 +16,6 @@ frontend/dist/
 
 # Evaluation cache
 evaluation/results/llm_cache.jsonl
+
+# Delivery patches (never commit)
+*.patch

@@ -122,3 +122,27 @@ Policy decisions are executed through an adapter
 - Default action adapter sends nothing. Razorpay is test-mode payment-link
   creation only; no live payments, no customer messaging.
 - Test suite: 102 tests passing at last run.
+
+## Deploy (public demo on Render)
+
+Safe demo defaults: `CLASSIFIER=rules` (never calls Gemini),
+`ACTION_ADAPTER=log` (sends nothing; no Razorpay keys on the host),
+fake demo events seeded at startup (`DEMO_SEED=true`), customer
+name/email masked in `/api/payments`, per-IP rate limit on
+`/api/*` and `/webhooks/*` (`RATE_LIMIT_PER_MINUTE`, default 60).
+SQLite lives on the host's ephemeral disk, so data resets on every
+restart and is re-seeded — that is expected for the demo.
+
+Exact steps:
+
+1. Push this repo to GitHub.
+2. In Render: New → Blueprint → select this repo. Render reads
+   `render.yaml` (build: `pip install -r requirements.txt`, then
+   `cd frontend && npm ci && npm run build`; start:
+   `uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
+3. When prompted, set `WEBHOOK_SECRET` to a long random value in
+   Render's environment settings. Never commit it. Do not set any
+   Gemini or Razorpay keys.
+4. Deploy, then open the service URL: `/` is the dashboard,
+   `/health` is the health check. Free instances sleep when idle;
+   the first request after sleep takes ~30-60s.

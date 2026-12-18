@@ -74,7 +74,7 @@ function LedgerDashboard() {
         })
         .catch((err) => {
           console.error(err)
-          setError('Could not reach the backend. Is it running on localhost:8000?')
+          setError('Could not reach the backend.')
         })
     }
     load()

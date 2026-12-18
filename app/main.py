@@ -1,3 +1,7 @@
+import os
+import time
+from collections import defaultdict, deque
+
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +26,7 @@ FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -48,6 +52,34 @@ def serve_frontend():
     return FileResponse(index)
 
 create_tables()
+
+if os.getenv("DEMO_SEED", "").lower() == "true":
+    from app.seed import seed_demo_data
+
+    seed_demo_data()
+
+
+# Basic per-IP rate limit on public data/webhook routes (in-memory;
+# resets on restart, which is fine for a single-instance demo).
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def rate_limit(request, call_next):
+    if request.url.path.startswith(("/api/", "/webhooks/")):
+        now = time.monotonic()
+        bucket = _hits[request.client.host if request.client else "unknown"]
+        while bucket and now - bucket[0] > 60:
+            bucket.popleft()
+        if len(bucket) >= RATE_LIMIT_PER_MINUTE:
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse(
+                status_code=429, content={"detail": "Rate limit exceeded"}
+            )
+        bucket.append(now)
+    return await call_next(request)
 
 
 @app.get("/health")
