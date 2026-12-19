@@ -18,7 +18,6 @@ type AuditLog = {
   payment_id: string
   intent: string
   confidence: number
-  recovery_score: number
   systemic: boolean
   retry_count: number
   action: string
@@ -94,11 +93,7 @@ function LedgerDashboard() {
   const systemicPaymentIds = new Set(systemicLogs.map((log) => log.payment_id))
 
   const revenueAtRisk = failedPayments.reduce((sum, p) => sum + p.amount, 0)
-  const recoveredToday = resolvedPayments.reduce((sum, p) => sum + p.amount, 0)
-  const recoveryRate =
-    payments.length > 0
-      ? Math.round((resolvedPayments.length / payments.length) * 1000) / 10
-      : 0
+  const successfulTotal = resolvedPayments.reduce((sum, p) => sum + p.amount, 0)
 
   const logsByPaymentId = new Map(auditLogs.map((log) => [log.payment_id, log]))
   const paymentsByPaymentId = new Map(payments.map((p) => [p.payment_id, p]))
@@ -166,13 +161,13 @@ function LedgerDashboard() {
           </div>
           <div className="border-r border-[#242B3A] px-[18px] py-4 md:border-r">
             <div className="text-[10px] uppercase tracking-[0.1em] text-[#7D8290]">
-              Recovered
+              Successful payments
             </div>
             <div className="font-ledger text-[22px] font-semibold text-[#C9A227]">
-              ₹{recoveredToday.toLocaleString('en-IN')}
+              ₹{successfulTotal.toLocaleString('en-IN')}
             </div>
             <div className="mt-1 font-ledger text-[11px] text-[#3FA796]">
-              {recoveryRate}% recovery rate
+              {resolvedPayments.length} succeeded · not agent-attributed
             </div>
           </div>
           <div className="border-r border-[#242B3A] px-[18px] py-4">
@@ -250,10 +245,10 @@ function LedgerDashboard() {
                     </div>
                     <div className="text-right">
                       <div className="font-ledger text-[13px] font-semibold text-[#C9A227]">
-                        {log ? log.recovery_score.toFixed(2) : '—'}
+                        {log ? `${Math.round(log.confidence * 100)}%` : '—'}
                       </div>
                       <div className="text-[9px] uppercase tracking-[0.06em] text-[#7D8290]">
-                        score
+                        confidence
                       </div>
                     </div>
                     <span
@@ -307,12 +302,9 @@ function LedgerDashboard() {
             </div>
 
             <div className="border-t border-[#242B3A] px-4 py-3 font-ledger text-[10px] leading-relaxed text-[#7D8290]">
-              score = <b className="text-[#C9A227]">w1</b>·success_rate −{' '}
-              <b className="text-[#C9A227]">w2</b>·attempts +{' '}
-              <b className="text-[#C9A227]">w3</b>·engagement −{' '}
-              <b className="text-[#C9A227]">w4</b>·time_elapsed
+              classifier proposes intent · deterministic policy decides the action
               <br />
-              stop if: captured · opted_out · attempts≥2 · action∉allowed
+              stop if: systemic failure · contact limit reached · customer declined
             </div>
           </div>
         </div>

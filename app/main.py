@@ -69,7 +69,13 @@ _hits: dict[str, deque] = defaultdict(deque)
 async def rate_limit(request, call_next):
     if request.url.path.startswith(("/api/", "/webhooks/")):
         now = time.monotonic()
-        bucket = _hits[request.client.host if request.client else "unknown"]
+        # Render sits behind Cloudflare, which sets CF-Connecting-IP itself
+        # and rejects client-supplied values. X-Forwarded-For is not used:
+        # its leftmost entry is client-controlled and forgeable.
+        client_ip = request.headers.get("cf-connecting-ip", "").strip() or (
+            request.client.host if request.client else "unknown"
+        )
+        bucket = _hits[client_ip]
         while bucket and now - bucket[0] > 60:
             bucket.popleft()
         if len(bucket) >= RATE_LIMIT_PER_MINUTE:

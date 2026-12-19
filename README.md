@@ -1,5 +1,7 @@
 # Payment Recovery Agent
 
+**Live demo:** https://payment-recovery-agent-8qod.onrender.com (read-only, fake seeded data, masked customer details; free host sleeps when idle, first load may take ~1 minute)
+
 Receives payment webhooks, classifies what the customer wants, and decides a recovery action.
 The classifier only *proposes* an intent. A deterministic policy layer (`app/services/policy.py`) *decides* the action.
 

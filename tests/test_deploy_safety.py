@@ -32,3 +32,23 @@ def test_seed_demo_data_only_when_empty(client):
     rows = client.get("/api/payments").json()
     assert len(rows) == len(DEMO_EVENTS)
     assert all(r["customer_email"].startswith("***@") for r in rows)
+
+
+def test_rate_limit_uses_cf_connecting_ip_not_forwarded_for(client, monkeypatch):
+    import app.main as main
+
+    monkeypatch.setattr(main, "RATE_LIMIT_PER_MINUTE", 2)
+    main._hits.clear()
+    # Same visitor (CF-Connecting-IP), rotating forged X-Forwarded-For:
+    # still one bucket, so the limit cannot be evaded by forging XFF.
+    codes = [
+        client.get(
+            "/api/payments",
+            headers={"CF-Connecting-IP": "203.0.113.1", "X-Forwarded-For": f"198.51.100.{i}"},
+        ).status_code
+        for i in range(3)
+    ]
+    assert codes[:2] == [200, 200] and codes[2] == 429
+    # A different visitor behind the same proxy gets their own bucket.
+    other = {"CF-Connecting-IP": "203.0.113.2"}
+    assert client.get("/api/payments", headers=other).status_code == 200
